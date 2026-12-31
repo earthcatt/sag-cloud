@@ -14,7 +14,10 @@
 
 struct SagCloudPreset
 {
+    const char* category;
     const char* name;
+
+    // Main controls
     float sag;
     float cloud;
     float drift;
@@ -23,12 +26,39 @@ struct SagCloudPreset
     float feedback;
     float outputDb;
     bool halfTime;
+
+    // SAG drawer
+    float inputGainDb;
+    float sagAttackMs;
+    float sagReleaseMs;
+    float sagPitchCents;
+    float sagChoke;
+
+    // CLOUD drawer
+    float cloudSizeMs;
+    int   cloudDensity;
+    int   cloudInterval; // 0=Unison, 1=Octaves ±12, 2=Fifth +7, 3=Oct + Fifth
+    float cloudSpread;
+    bool  cloudFreeze;
+
+    // DRIFT drawer
+    float wowRateHz;
+    float wowDepth;
+    float flutterRateHz;
+    float flutterDepth;
+
+    // MURK drawer
+    float murkCutoffHz;
+    float murkResonance;
+    float murkDrive;
+    float murkGrit;
+    float murkLrOffset;
 };
 
 class SagCloudAudioProcessor final : public juce::AudioProcessor
 {
 public:
-    static constexpr int kNumPresets = 6;
+    static constexpr int kNumPresets = 16;
 
     SagCloudAudioProcessor();
     ~SagCloudAudioProcessor() override = default;
@@ -57,6 +87,9 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    bool savePresetToFile (const juce::File& file);
+    bool loadPresetFromFile (const juce::File& file);
+
     juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts; }
     const sagcloud::LockFreeScopeBuffer& getScopeBuffer() const noexcept { return scopeBuffer; }
     const sagcloud::ScopeTelemetry& getTelemetry() const noexcept { return telemetry; }
@@ -66,10 +99,11 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    static inline float softLimitOutput (float x) noexcept;
 
     juce::AudioProcessorValueTreeState apvts;
 
-    // Raw parameter pointers (safe atomic reads on audio thread)
+    // Main raw parameter pointers
     std::atomic<float>* sagParam = nullptr;
     std::atomic<float>* cloudParam = nullptr;
     std::atomic<float>* driftParam = nullptr;
@@ -79,11 +113,52 @@ private:
     std::atomic<float>* outputParam = nullptr;
     std::atomic<float>* halfTimeParam = nullptr;
 
+    // SAG drawer raw parameter pointers
+    std::atomic<float>* inputGainParam = nullptr;
+    std::atomic<float>* sagAttackParam = nullptr;
+    std::atomic<float>* sagReleaseParam = nullptr;
+    std::atomic<float>* sagPitchParam = nullptr;
+    std::atomic<float>* sagChokeParam = nullptr;
+
+    // CLOUD drawer raw parameter pointers
+    std::atomic<float>* cloudSizeParam = nullptr;
+    std::atomic<float>* cloudDensityParam = nullptr;
+    std::atomic<float>* cloudIntervalParam = nullptr;
+    std::atomic<float>* cloudSpreadParam = nullptr;
+    std::atomic<float>* cloudFreezeParam = nullptr;
+
+    // DRIFT drawer raw parameter pointers
+    std::atomic<float>* driftWowRateParam = nullptr;
+    std::atomic<float>* driftWowDepthParam = nullptr;
+    std::atomic<float>* driftFlutterRateParam = nullptr;
+    std::atomic<float>* driftFlutterDepthParam = nullptr;
+
+    // MURK drawer raw parameter pointers
+    std::atomic<float>* murkCutoffParam = nullptr;
+    std::atomic<float>* murkResonanceParam = nullptr;
+    std::atomic<float>* murkDriveParam = nullptr;
+    std::atomic<float>* murkGritParam = nullptr;
+    std::atomic<float>* murkLrOffsetParam = nullptr;
+
     // Zipper-free parameter smoothers
+    juce::SmoothedValue<float> inputGainSmooth;
     juce::SmoothedValue<float> sagSmooth;
+    juce::SmoothedValue<float> sagPitchSmooth;
+    juce::SmoothedValue<float> sagChokeSmooth;
     juce::SmoothedValue<float> cloudSmooth;
+    juce::SmoothedValue<float> cloudSizeSmooth;
+    juce::SmoothedValue<float> cloudSpreadSmooth;
     juce::SmoothedValue<float> driftSmooth;
+    juce::SmoothedValue<float> wowRateSmooth;
+    juce::SmoothedValue<float> wowDepthSmooth;
+    juce::SmoothedValue<float> flutterRateSmooth;
+    juce::SmoothedValue<float> flutterDepthSmooth;
     juce::SmoothedValue<float> murkSmooth;
+    juce::SmoothedValue<float> murkCutoffSmooth;
+    juce::SmoothedValue<float> murkResSmooth;
+    juce::SmoothedValue<float> murkDriveSmooth;
+    juce::SmoothedValue<float> murkGritSmooth;
+    juce::SmoothedValue<float> murkLrOffsetSmooth;
     juce::SmoothedValue<float> mixSmooth;
     juce::SmoothedValue<float> feedbackSmooth;
     juce::SmoothedValue<float> outputGainSmooth;

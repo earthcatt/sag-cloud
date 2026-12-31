@@ -9,9 +9,9 @@ namespace sagcloud
 {
 
 // Drift (Slow Random Pitch Wobble):
-// - Combines slow sine wow LFO + subtle flutter + low-frequency filtered random noise
+// - Combines configurable Wow LFO + Flutter LFO + low-frequency filtered random noise
 // - Modulates both the main stereo tape delay line AND exposes pitch-ratio wobble for Cloud grains
-// - Hardcodes ±3.1% L/R analog component rate mismatch for organic stereo width
+// - Supports configurable L/R analog component rate mismatch for organic stereo width
 class DriftModulator
 {
 public:
@@ -19,8 +19,8 @@ public:
     {
         sampleRate = std::max (8000.0, newSampleRate);
 
-        // 45 ms power-of-2 stereo delay line for tape wow/flutter
-        const int minSize = static_cast<int> (std::ceil (sampleRate * 0.045)) + 16;
+        // 50 ms power-of-2 stereo delay line for tape wow/flutter
+        const int minSize = static_cast<int> (std::ceil (sampleRate * 0.05)) + 16;
         bufferSize = 1;
         while (bufferSize < minSize)
             bufferSize <<= 1;
@@ -29,16 +29,8 @@ public:
         delayL.assign (static_cast<size_t> (bufferSize), 0.0f);
         delayR.assign (static_cast<size_t> (bufferSize), 0.0f);
 
-        // Two-pole smoothing for lazy random walk (~0.7 Hz cutoff)
         noiseFilterCoeffL = std::exp (-6.2831853f * 0.68f / static_cast<float> (sampleRate));
-        // Hardcoded +3.1% analog component mismatch on Right channel
         noiseFilterCoeffR = std::exp (-6.2831853f * (0.68f * 1.031f) / static_cast<float> (sampleRate));
-
-        wowIncL = 6.2831853f * 0.34f / static_cast<float> (sampleRate);
-        wowIncR = 6.2831853f * (0.34f * 1.031f) / static_cast<float> (sampleRate);
-
-        flutterIncL = 6.2831853f * 3.15f / static_cast<float> (sampleRate);
-        flutterIncR = 6.2831853f * (3.15f * 0.972f) / static_cast<float> (sampleRate);
 
         reset();
     }
@@ -50,7 +42,7 @@ public:
         writePos = 0;
 
         wowPhaseL = 0.0f;
-        wowPhaseR = 1.17f; // slight organic phase offset
+        wowPhaseR = 1.17f;
         flutterPhaseL = 0.0f;
         flutterPhaseR = 2.09f;
 
@@ -60,27 +52,39 @@ public:
         noiseLp1L = noiseLp2L = 0.0f;
         noiseLp1R = noiseLp2R = 0.0f;
         modL = modR = 0.0f;
-        prevModL = prevModR = 0.0f;
         pitchRatioL = pitchRatioR = 1.0f;
     }
 
-    // Advances internal LFOs/filtered noise once per sample.
-    // Call before CloudGranular so Cloud grains can read getGrainPitchRatioL/R().
-    inline void advanceModulators (float driftAmount) noexcept
+    inline void advanceModulators (float driftAmount,
+                                   float wowRateHz,
+                                   float wowDepth,
+                                   float flutterRateHz,
+                                   float flutterDepth,
+                                   float lrOffsetNorm) noexcept
     {
         constexpr float kTwoPi = 6.28318530717958647692f;
+        const float invSr = kTwoPi / static_cast<float> (sampleRate);
+
+        // L/R analog component mismatch: 0.5 -> ~3.1%, 1.0 -> ~6.2%
+        const float mismatch = std::clamp (lrOffsetNorm, 0.0f, 1.0f) * 0.062f;
+
+        const float wowIncL = std::clamp (wowRateHz, 0.05f, 3.0f) * invSr;
+        const float wowIncR = wowIncL * (1.0f + mismatch);
+
+        const float fltIncL = std::clamp (flutterRateHz, 1.0f, 12.0f) * invSr;
+        const float fltIncR = fltIncL * (1.0f - mismatch * 0.9f);
 
         wowPhaseL += wowIncL;
         if (wowPhaseL >= kTwoPi) wowPhaseL -= kTwoPi;
         wowPhaseR += wowIncR;
         if (wowPhaseR >= kTwoPi) wowPhaseR -= kTwoPi;
 
-        flutterPhaseL += flutterIncL;
+        flutterPhaseL += fltIncL;
         if (flutterPhaseL >= kTwoPi) flutterPhaseL -= kTwoPi;
-        flutterPhaseR += flutterIncR;
+        flutterPhaseR += fltIncR;
         if (flutterPhaseR >= kTwoPi) flutterPhaseR -= kTwoPi;
 
-        // Low-frequency filtered random noise (scaled up to compensate for narrow bandwidth)
+        // Low-frequency filtered random walk
         const float whiteL = nextWhite (rngL) * 18.0f;
         const float whiteR = nextWhite (rngR) * 18.0f;
 
@@ -90,40 +94,38 @@ public:
         noiseLp1R = noiseFilterCoeffR * noiseLp1R + (1.0f - noiseFilterCoeffR) * whiteR;
         noiseLp2R = noiseFilterCoeffR * noiseLp2R + (1.0f - noiseFilterCoeffR) * noiseLp1R;
 
-        const float rawL = 0.55f * std::sin (wowPhaseL)
-                         + 0.12f * std::sin (flutterPhaseL)
-                         + 0.55f * std::clamp (noiseLp2L, -1.2f, 1.2f);
+        const float wD = std::clamp (wowDepth, 0.0f, 1.0f);
+        const float fD = std::clamp (flutterDepth, 0.0f, 1.0f);
 
-        const float rawR = 0.55f * std::sin (wowPhaseR)
-                         + 0.12f * std::sin (flutterPhaseR)
-                         + 0.55f * std::clamp (noiseLp2R, -1.2f, 1.2f);
+        const float rawL = (0.65f * std::sin (wowPhaseL) + 0.45f * std::clamp (noiseLp2L, -1.2f, 1.2f)) * wD
+                         + 0.25f * std::sin (flutterPhaseL) * fD;
 
-        prevModL = modL;
-        prevModR = modR;
+        const float rawR = (0.65f * std::sin (wowPhaseR) + 0.45f * std::clamp (noiseLp2R, -1.2f, 1.2f)) * wD
+                         + 0.25f * std::sin (flutterPhaseR) * fD;
+
         modL = std::clamp (rawL, -1.0f, 1.0f);
         modR = std::clamp (rawR, -1.0f, 1.0f);
 
-        // Gentle pitch wobble ratio for Cloud grain read heads (±2.5% max at full drift)
         const float depth = std::clamp (driftAmount, 0.0f, 1.0f);
         pitchRatioL = 1.0f + modL * depth * 0.025f;
         pitchRatioR = 1.0f + modR * depth * 0.025f;
     }
 
-    // Applies main tape wow/flutter delay modulation to stereo audio
     inline void processDelay (float& left, float& right, float driftAmount) noexcept
     {
         delayL[static_cast<size_t> (writePos)] = left;
         delayR[static_cast<size_t> (writePos)] = right;
 
         const float depth = std::clamp (driftAmount, 0.0f, 1.0f);
-        const float baseDelayMs = 11.0f;
-        const float excursionMs = 8.5f * depth;
+        const float baseDelayMs = 12.0f;
+        const float excursionMs = 9.5f * depth;
 
         const float delaySamplesL = (baseDelayMs + modL * excursionMs) * 0.001f * static_cast<float> (sampleRate);
         const float delaySamplesR = (baseDelayMs + modR * excursionMs) * 0.001f * static_cast<float> (sampleRate);
 
-        left = readCubic (delayL, std::max (2.0f, delaySamplesL));
-        right = readCubic (delayR, std::max (2.0f, delaySamplesR));
+        const float maxD = static_cast<float> (bufferSize - 6);
+        left = readCubic (delayL, std::clamp (delaySamplesL, 2.0f, maxD));
+        right = readCubic (delayR, std::clamp (delaySamplesR, 2.0f, maxD));
 
         writePos = (writePos + 1) & bufferMask;
     }
@@ -170,8 +172,6 @@ private:
 
     float wowPhaseL = 0.0f, wowPhaseR = 1.17f;
     float flutterPhaseL = 0.0f, flutterPhaseR = 2.09f;
-    float wowIncL = 0.0f, wowIncR = 0.0f;
-    float flutterIncL = 0.0f, flutterIncR = 0.0f;
 
     float noiseFilterCoeffL = 0.999f;
     float noiseFilterCoeffR = 0.999f;
@@ -182,7 +182,6 @@ private:
     uint32_t rngR = 0x2468ACE1u;
 
     float modL = 0.0f, modR = 0.0f;
-    float prevModL = 0.0f, prevModR = 0.0f;
     float pitchRatioL = 1.0f, pitchRatioR = 1.0f;
 };
 

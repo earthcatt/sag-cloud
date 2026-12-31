@@ -11,13 +11,21 @@ namespace sagcloud
 
 // Cloud (Tonal Granular Halo):
 // - Maintains a ~1.0-second stereo circular RAM buffer continuously recording incoming signal
-// - Spawns 6 overlapping Hann-windowed grains reading from the buffer
-// - Playback rates locked strictly to musical intervals: 0, -12, +12, or +7 semitones
-// - Supports slow pitch wobble modulation from DriftModulator
+// - Supports FREEZE latch (halts recording so captured buffer loops as an ambient bed)
+// - Spawns up to 6 overlapping Hann-windowed grains with configurable size, density, stereo spread,
+//   and musical interval lock mode: Unison, Octaves ±12, Fifth +7, or Oct + Fifth
 class CloudGranular
 {
 public:
     static constexpr int kNumGrains = 6;
+
+    enum IntervalMode
+    {
+        kUnison = 0,
+        kOctaves = 1,
+        kFifth = 2,
+        kOctPlusFifth = 3
+    };
 
     void prepare (double newSampleRate)
     {
@@ -44,10 +52,9 @@ public:
         writePos = 0;
         rngState = 0x5A9C10D3u;
 
-        // Stagger initial grain phases so all 6 grains overlap continuously
         for (int i = 0; i < kNumGrains; ++i)
         {
-            spawnGrain (grains[static_cast<size_t> (i)], i);
+            spawnGrain (grains[static_cast<size_t> (i)], i, 260.0f, kOctPlusFifth, 0.65f);
             grains[static_cast<size_t> (i)].phase = static_cast<float> (i) / static_cast<float> (kNumGrains);
         }
     }
@@ -56,12 +63,21 @@ public:
                                float& right,
                                float cloudMix,
                                float driftPitchRatioL,
-                               float driftPitchRatioR) noexcept
+                               float driftPitchRatioR,
+                               float grainSizeMs,
+                               int activeGrains,
+                               int intervalMode,
+                               float stereoSpread,
+                               bool freezeEnabled) noexcept
     {
-        // Continuously record incoming stereo signal into the 1.0s circular buffer
-        bufL[static_cast<size_t> (writePos)] = left;
-        bufR[static_cast<size_t> (writePos)] = right;
+        // Continuously record into the 1.0s circular RAM buffer unless FREEZE is latched
+        if (! freezeEnabled)
+        {
+            bufL[static_cast<size_t> (writePos)] = left;
+            bufR[static_cast<size_t> (writePos)] = right;
+        }
 
+        const int count = std::clamp (activeGrains, 1, kNumGrains);
         float wetL = 0.0f;
         float wetR = 0.0f;
 
@@ -73,17 +89,20 @@ public:
 
             g.phase += g.phaseInc;
             if (g.phase >= 1.0f)
-                spawnGrain (g, i);
+                spawnGrain (g, i, grainSizeMs, intervalMode, stereoSpread);
 
-            // Hann window for smooth, click-free overlap
+            if (i >= count)
+            {
+                g.currentAmp = 0.0f;
+                continue;
+            }
+
             const float win = 0.5f * (1.0f - std::cos (kTwoPi * g.phase));
             g.currentAmp = win;
 
-            // Advance read position with musical interval rate + gentle drift wobble
             const float rateMod = (i % 2 == 0) ? driftPitchRatioL : driftPitchRatioR;
             g.readPos += static_cast<double> (g.rate * rateMod);
 
-            // Keep read position wrapped safely inside the circular buffer
             while (g.readPos < 0.0)
                 g.readPos += static_cast<double> (bufferSize);
             while (g.readPos >= static_cast<double> (bufferSize))
@@ -96,30 +115,27 @@ public:
             wetR += sR * win * g.panR;
         }
 
-        // Normalize 6 overlapping Hann grains (~sum of windows ~ 3.0)
-        constexpr float kNorm = 0.42f;
-        wetL *= kNorm;
-        wetR *= kNorm;
+        // Normalize smoothly by active grain count
+        const float norm = 1.05f / std::sqrt (static_cast<float> (count) + 0.6f);
+        wetL *= norm;
+        wetR *= norm;
 
-        // Blend dry and tonal cloud halo
         const float mix = std::clamp (cloudMix, 0.0f, 1.0f);
         left = left * (1.0f - mix * 0.45f) + wetL * mix;
         right = right * (1.0f - mix * 0.45f) + wetR * mix;
 
-        writePos = (writePos + 1) & bufferMask;
+        if (! freezeEnabled)
+            writePos = (writePos + 1) & bufferMask;
     }
 
-    // Normalized visual telemetry for CRT grain particles
     float getGrainVisualX (int index) const noexcept
     {
-        const auto& g = grains[static_cast<size_t> (index)];
-        return g.visualX;
+        return grains[static_cast<size_t> (index)].visualX;
     }
 
     float getGrainVisualAmp (int index) const noexcept
     {
-        const auto& g = grains[static_cast<size_t> (index)];
-        return g.currentAmp;
+        return grains[static_cast<size_t> (index)].currentAmp;
     }
 
 private:
@@ -143,31 +159,48 @@ private:
         return static_cast<float> (rngState & 0x00FFFFFFu) / static_cast<float> (0x01000000u);
     }
 
-    void spawnGrain (Grain& g, int index) noexcept
+    float pickMusicalRate (int intervalMode) noexcept
     {
-        // Strictly musical intervals: 0, -12, +12, +7 semitones
-        // Weighted toward warm unison/octave-down with sparkling fifths and octave-up shimmer
-        static constexpr float kMusicalRates[8] = {
-            1.0f,               // 0 st
-            1.0f,               // 0 st
-            0.5f,               // -12 st
-            0.5f,               // -12 st
-            1.4983070768766815f,// +7 st (perfect 5th)
-            1.4983070768766815f,// +7 st
-            2.0f,               // +12 st
-            1.0f                // 0 st
-        };
+        const int r = static_cast<int> (nextRand01() * 8.0f) & 7;
+        constexpr float kFifthRatio = 1.4983070768766815f; // +7 semitones
 
-        const int pick = static_cast<int> (nextRand01() * 8.0f) & 7;
-        g.rate = kMusicalRates[pick];
+        switch (intervalMode)
+        {
+            case kUnison:
+                return 1.0f;
 
-        // Grain duration between 190 ms and 380 ms for lush ambient halo
-        const float durationSec = 0.19f + nextRand01() * 0.19f;
+            case kOctaves:
+            {
+                static constexpr float kTable[8] = { 1.0f, 1.0f, 0.5f, 0.5f, 2.0f, 2.0f, 0.5f, 1.0f };
+                return kTable[r];
+            }
+
+            case kFifth:
+            {
+                static constexpr float kTable[8] = { 1.0f, 1.0f, kFifthRatio, kFifthRatio, 1.0f, kFifthRatio, 1.0f, kFifthRatio };
+                return kTable[r];
+            }
+
+            case kOctPlusFifth:
+            default:
+            {
+                static constexpr float kTable[8] = { 1.0f, 1.0f, 0.5f, 0.5f, kFifthRatio, kFifthRatio, 2.0f, 1.0f };
+                return kTable[r];
+            }
+        }
+    }
+
+    void spawnGrain (Grain& g, int index, float grainSizeMs, int intervalMode, float stereoSpread) noexcept
+    {
+        g.rate = pickMusicalRate (intervalMode);
+
+        // Grain duration centered around grainSizeMs (±20% organic variation)
+        const float baseMs = std::clamp (grainSizeMs, 60.0f, 500.0f);
+        const float durationSec = (baseMs * (0.82f + nextRand01() * 0.36f)) * 0.001f;
         const float durationSamples = std::max (64.0f, durationSec * static_cast<float> (sampleRate));
         g.phase = 0.0f;
         g.phaseInc = 1.0f / durationSamples;
 
-        // Ensure fast grains (+7 / +12 st) start far enough behind writePos so they never overtake it
         const float extraAdvance = std::max (0.0f, (g.rate - 1.0f) * durationSamples) + 64.0f;
         const float maxStartDelay = std::max (extraAdvance + 32.0f, recordLength * 0.92f);
         const float startDelay = extraAdvance + nextRand01() * (maxStartDelay - extraAdvance);
@@ -177,13 +210,15 @@ private:
             startIdx += static_cast<double> (bufferSize);
         g.readPos = startIdx;
 
-        // Gentle organic stereo pan placement
-        const float pan = 0.2f + 0.6f * ((static_cast<float> (index) + nextRand01()) / static_cast<float> (kNumGrains));
+        // Stereo spread: 0.0 = centered mono, 1.0 = wide stereo field
+        const float spread = std::clamp (stereoSpread, 0.0f, 1.0f);
+        const float rawPos = ((static_cast<float> (index) + nextRand01()) / static_cast<float> (kNumGrains)) - 0.5f;
+        const float pan = std::clamp (0.5f + rawPos * spread, 0.05f, 0.95f);
+
         constexpr float kHalfPi = 1.57079632679489661923f;
         g.panL = std::cos (pan * kHalfPi);
         g.panR = std::sin (pan * kHalfPi);
 
-        // Normalized position for CRT grain particle rendering
         g.visualX = std::clamp (startDelay / recordLength, 0.05f, 0.95f);
         g.currentAmp = 0.0f;
     }

@@ -19,8 +19,8 @@ public:
     {
         sampleRate = std::max (8000.0, newSampleRate);
 
-        // 80 ms max sag delay buffer (power of 2 for fast bitmasking)
-        const int minSize = static_cast<int> (std::ceil (sampleRate * 0.08)) + 16;
+        // 120 ms max sag delay buffer (power of 2 for fast bitmasking)
+        const int minSize = static_cast<int> (std::ceil (sampleRate * 0.12)) + 16;
         bufferSize = 1;
         while (bufferSize < minSize)
             bufferSize <<= 1;
@@ -30,12 +30,10 @@ public:
         delayR.assign (static_cast<size_t> (bufferSize), 0.0f);
         writePos = 0;
 
-        // Envelope coefficients
-        attackCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.012));  // 12 ms attack
-        releaseCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.240)); // 240 ms syrupy recovery
-        rmsCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.035));     // 35 ms RMS window
-        delaySmoothCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.045));
+        rmsCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.035));
+        delaySmoothCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.042));
 
+        updateTimeConstants (12.0f, 240.0f);
         reset();
     }
 
@@ -50,12 +48,22 @@ public:
         currentSagDisplay = 0.0f;
     }
 
-    inline void processSample (float& left, float& right, float sagAmount) noexcept
+    inline void updateTimeConstants (float attackMs, float releaseMs) noexcept
+    {
+        const float atkSec = std::clamp (attackMs, 1.0f, 200.0f) * 0.001f;
+        const float relSec = std::clamp (releaseMs, 20.0f, 1500.0f) * 0.001f;
+        attackCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * static_cast<double> (atkSec)));
+        releaseCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * static_cast<double> (relSec)));
+    }
+
+    inline void processSample (float& left,
+                               float& right,
+                               float sagAmount,
+                               float pitchDepthCents,
+                               float chokeRatio) noexcept
     {
         // Hybrid stereo peak + RMS detector
-        const float absL = std::abs (left);
-        const float absR = std::abs (right);
-        const float peak = std::max (absL, absR);
+        const float peak = std::max (std::abs (left), std::abs (right));
         const float sq = 0.5f * (left * left + right * right);
 
         rmsSq = rmsCoeff * rmsSq + (1.0f - rmsCoeff) * sq;
@@ -71,7 +79,7 @@ public:
         // Soft-knee sag drive curve (engages gently above ~-24 dB)
         const float threshold = 0.06f;
         const float over = std::max (0.0f, envState - threshold);
-        const float knee = over / (over + 0.22f); // smooth saturation in [0, 1)
+        const float knee = over / (over + 0.22f);
         const float sagIntensity = std::clamp (knee * sagAmount * 1.45f, 0.0f, 1.0f);
         currentSagDisplay = sagIntensity;
 
@@ -79,26 +87,31 @@ public:
         delayL[static_cast<size_t> (writePos)] = left;
         delayR[static_cast<size_t> (writePos)] = right;
 
-        // Dynamic delay time: higher loudness -> longer delay -> downward Doppler pitch dip
-        // Max ~28 ms excursion gives a lush, syrupy pitch droop on loud hits
-        const float maxDelayMs = 28.0f;
+        // Pitch depth (cents) scales max delay excursion smoothly (up to ~65 ms at 150 cents)
+        const float centsNorm = std::clamp (pitchDepthCents, 0.0f, 150.0f) / 100.0f;
+        const float maxDelayMs = 42.0f * centsNorm;
         const float targetDelaySamples = 4.0f + sagIntensity * (maxDelayMs * 0.001f * static_cast<float> (sampleRate));
         smoothedDelaySamples = delaySmoothCoeff * smoothedDelaySamples + (1.0f - delaySmoothCoeff) * targetDelaySamples;
 
-        const float delayedL = readCubic (delayL, smoothedDelaySamples);
-        const float delayedR = readCubic (delayR, smoothedDelaySamples);
+        const float maxAllowedDelay = static_cast<float> (bufferSize - 6);
+        const float clampedDelay = std::clamp (smoothedDelaySamples, 2.0f, maxAllowedDelay);
+
+        const float delayedL = readCubic (delayL, clampedDelay);
+        const float delayedR = readCubic (delayR, clampedDelay);
 
         writePos = (writePos + 1) & bufferMask;
 
-        // Soft-knee voltage choking / compression with gentle makeup so loudness stays cohesive
-        const float chokeGain = 1.0f / (1.0f + sagIntensity * 0.85f);
-        const float makeup = 1.0f + sagAmount * 0.22f;
+        // Soft-knee voltage choking / compression scaled by chokeRatio
+        const float chokeStrength = 0.25f + std::clamp (chokeRatio, 0.0f, 1.0f) * 1.45f;
+        const float chokeGain = 1.0f / (1.0f + sagIntensity * chokeStrength);
+        const float makeup = 1.0f + sagAmount * (0.14f + chokeRatio * 0.16f);
         const float finalGain = chokeGain * makeup;
 
         // Subtle power-starved soft saturation when sagging hard
-        const float drive = 1.0f + sagIntensity * 0.65f;
-        left = std::tanh (delayedL * finalGain * drive) / std::tanh (drive);
-        right = std::tanh (delayedR * finalGain * drive) / std::tanh (drive);
+        const float drive = 1.0f + sagIntensity * (0.35f + chokeRatio * 0.65f);
+        const float norm = 1.0f / std::tanh (drive);
+        left = std::tanh (delayedL * finalGain * drive) * norm;
+        right = std::tanh (delayedR * finalGain * drive) * norm;
     }
 
     float getCurrentSagIntensity() const noexcept { return currentSagDisplay; }

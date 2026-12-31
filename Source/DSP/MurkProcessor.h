@@ -7,10 +7,9 @@ namespace sagcloud
 {
 
 // Murk (Dark Low-Pass Filter + Warm Tape Saturation + Subtle High-Shelf Grit):
-// - Asymmetric tanh tape saturation macro-linked to Murk
-// - Resonant 2-pole TPT State Variable Low-Pass Filter rolling off 12 kHz -> 3 kHz
-// - Hardcoded stereo L/R analog component mismatch (-2.8% L / +2.9% R cutoff offset)
-// - Optional subtle frequency-dependent upper-band grit/aliasing crush
+// - Asymmetric tanh tape saturation scaled by Murk + Drive
+// - Resonant 2-pole TPT State Variable Low-Pass Filter with configurable Cutoff, Q, and L/R analog offset
+// - Subtle frequency-dependent upper-band grit/aliasing crush
 class MurkProcessor
 {
 public:
@@ -33,17 +32,26 @@ public:
         holdPhase = 0.0f;
     }
 
-    inline void processSample (float& left, float& right, float murkAmount) noexcept
+    inline void processSample (float& left,
+                               float& right,
+                               float murkAmount,
+                               float cutoffCeilingHz,
+                               float resonanceQ,
+                               float driveParam,
+                               float gritParam,
+                               float lrOffsetNorm) noexcept
     {
         const float murk = std::clamp (murkAmount, 0.0f, 1.0f);
+        const float drv  = std::clamp (driveParam, 0.0f, 1.0f);
+        const float grit = std::clamp (gritParam, 0.0f, 1.0f);
 
         // 1. Warm asymmetric tape soft clipping (even + odd harmonics)
-        const float drive = 1.0f + murk * 3.4f;
-        const float bias = murk * 0.14f;
-        const float norm = 1.0f / std::tanh (drive);
+        const float effectiveDrive = 1.0f + (murk * 0.65f + drv * 0.55f) * 3.6f;
+        const float bias = (murk * 0.6f + drv * 0.4f) * 0.14f;
+        const float norm = 1.0f / std::tanh (effectiveDrive);
 
-        float satL = (std::tanh ((left + bias) * drive) - std::tanh (bias * drive)) * norm;
-        float satR = (std::tanh ((right + bias) * drive) - std::tanh (bias * drive)) * norm;
+        const float satL = (std::tanh ((left + bias) * effectiveDrive) - std::tanh (bias * effectiveDrive)) * norm;
+        const float satR = (std::tanh ((right + bias) * effectiveDrive) - std::tanh (bias * effectiveDrive)) * norm;
 
         // Gentle DC blocker after asymmetric tape bias
         const float cleanL = satL - dcInL + dcBlockCoeff * dcOutL;
@@ -54,14 +62,14 @@ public:
         dcInR = satR;
         dcOutR = cleanR;
 
-        // 2. Subtle high-frequency grit / aliasing crush (upper band only, > 2.6 kHz)
+        // 2. Subtle high-frequency grit / aliasing crush (upper band > 2.6 kHz only)
         lpSplitL = highSplitCoeff * lpSplitL + (1.0f - highSplitCoeff) * cleanL;
         lpSplitR = highSplitCoeff * lpSplitR + (1.0f - highSplitCoeff) * cleanR;
         const float highL = cleanL - lpSplitL;
         const float highR = cleanR - lpSplitR;
 
-        // Decimation rate drops subtly as murk rises (never harsh, just dusty lo-fi sheen)
-        const float holdStep = 1.0f / (1.0f + murk * 3.5f);
+        const float gritIntensity = std::clamp (grit * (0.25f + 0.75f * murk), 0.0f, 1.0f);
+        const float holdStep = 1.0f / (1.0f + gritIntensity * 4.5f);
         holdPhase += holdStep;
         if (holdPhase >= 1.0f)
         {
@@ -70,21 +78,21 @@ public:
             holdR = highR;
         }
 
-        const float gritMix = murk * murk * 0.18f;
+        const float gritMix = gritIntensity * 0.28f;
         const float preFilterL = lpSplitL + highL * (1.0f - gritMix) + holdL * gritMix;
         const float preFilterR = lpSplitR + highR * (1.0f - gritMix) + holdR * gritMix;
 
-        // 3. Dark resonant TPT SVF low-pass filter (12 kHz down to 3 kHz)
-        // Exponential mapping feels musical across the whole knob sweep
-        const float baseCutoff = 12000.0f * std::pow (3000.0f / 12000.0f, murk);
+        // 3. Dark resonant TPT SVF low-pass filter
+        // Cutoff ceiling modulated smoothly downward by Murk macro
+        const float baseCutoff = std::clamp (cutoffCeilingHz, 800.0f, 16000.0f) * std::pow (0.24f, murk);
 
-        // Hardcoded stereo L/R analog component mismatch (-2.8% L, +2.9% R)
+        // Configurable L/R analog component mismatch (0.5 -> ±2.9%, 1.0 -> ±5.8%)
+        const float offset = std::clamp (lrOffsetNorm, 0.0f, 1.0f) * 0.058f;
         const float maxFreq = static_cast<float> (sampleRate) * 0.45f;
-        const float cutoffL = std::min (maxFreq, baseCutoff * 0.972f);
-        const float cutoffR = std::min (maxFreq, baseCutoff * 1.029f);
+        const float cutoffL = std::clamp (baseCutoff * (1.0f - offset), 220.0f, maxFreq);
+        const float cutoffR = std::clamp (baseCutoff * (1.0f + offset), 220.0f, maxFreq);
 
-        // Gentle warm resonance bump as Murk increases
-        const float q = 0.72f + murk * 0.48f;
+        const float q = std::clamp (resonanceQ + murk * 0.25f, 0.5f, 4.0f);
         const float k = 1.0f / q;
 
         left = processTptLowPass (preFilterL, cutoffL, k, ic1L, ic2L);

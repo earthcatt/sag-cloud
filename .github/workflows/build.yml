@@ -26,6 +26,14 @@ jobs:
       - name: Build VST3, AU, and Standalone
         run: cmake --build build --config Release --parallel
 
+      - name: Validate Audio Unit (auval)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          rm -rf ~/Library/Audio/Plug-Ins/Components/SagCloud.component
+          cp -R build/SagCloud_artefacts/Release/AU/SagCloud.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aufx Sgcl Sglb
+
       - name: Stage macOS artifacts
         run: |
           mkdir -p dist/macOS
