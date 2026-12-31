@@ -1,0 +1,90 @@
+name: Build SAG // CLOUD
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    name: macOS Universal (arm64 + x86_64)
+    runs-on: macos-14
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="11.0"
+
+      - name: Build VST3, AU, and Standalone
+        run: cmake --build build --config Release --parallel
+
+      - name: Stage macOS artifacts
+        run: |
+          mkdir -p dist/macOS
+          cp -R build/SagCloud_artefacts/Release/VST3/SagCloud.vst3 dist/macOS/
+          cp -R build/SagCloud_artefacts/Release/AU/SagCloud.component dist/macOS/
+          cp -R build/SagCloud_artefacts/Release/Standalone/SagCloud.app dist/macOS/
+          cd dist/macOS
+          zip -r ../SagCloud-macOS-Universal.zip SagCloud.vst3 SagCloud.component SagCloud.app
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SagCloud-macOS-Universal
+          path: dist/SagCloud-macOS-Universal.zip
+
+  build-windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build VST3 and Standalone
+        run: cmake --build build --config Release --parallel
+
+      - name: Stage Windows artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\Windows | Out-Null
+          Copy-Item -Recurse -Force build\SagCloud_artefacts\Release\VST3\SagCloud.vst3 dist\Windows\
+          Copy-Item -Force build\SagCloud_artefacts\Release\Standalone\SagCloud.exe dist\Windows\
+          Compress-Archive -Path dist\Windows\* -DestinationPath dist\SagCloud-Windows-x64.zip -Force
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SagCloud-Windows-x64
+          path: dist/SagCloud-Windows-x64.zip
+
+  release:
+    name: Create GitHub Release
+    needs: [ build-macos, build-windows ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            release-artifacts/SagCloud-macOS-Universal/SagCloud-macOS-Universal.zip
+            release-artifacts/SagCloud-Windows-x64/SagCloud-Windows-x64.zip
