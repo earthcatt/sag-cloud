@@ -11,29 +11,30 @@
 
 namespace vbloom
 {
-// Dark Matte Dystopian Hardware Palette (Kanagawa-Inspired, Zero Neon / Zero Glow)
-inline const juce::Colour kSunlitCream   { 0xFF1A1A22 }; // Outer chassis / dominant dark faceplate
-inline const juce::Colour kParchment     { 0xFF13131A }; // Secondary window / drawer fill & dial recess
-inline const juce::Colour kBevelLight    { 0xFF333344 }; // Crisp top bevel highlights & hover fill
-inline const juce::Colour kCapShadow     { 0xFF0E0E14 }; // Dial cap bottom-right shadow
-inline const juce::Colour kBorderDark    { 0xFF4C4C63 }; // Primary stepped outer borders & hairlines
-inline const juce::Colour kBorderMid     { 0xFF2D2D3D }; // Secondary ticks, unlit LEDs & grid dividers
-inline const juce::Colour kInkPrimary    { 0xFFDCD7BA }; // Primary faceplate typography, needles & icons
-inline const juce::Colour kInkMuted      { 0xFF8B8A80 }; // High-contrast muted ink on dark chassis
+// Dorothy by Bloops Inspired Matte Dark + Warm Peach + Periwinkle Palette
+inline const juce::Colour kSunlitCream   { 0xFF1D1E22 }; // Outer matte charcoal chassis
+inline const juce::Colour kParchment     { 0xFF17181C }; // Rounded module card interior
+inline const juce::Colour kBevelLight    { 0xFF282A32 }; // Subtle hover fill / inner highlight
+inline const juce::Colour kCapShadow     { 0xFF111216 }; // Dial drop shadow
+inline const juce::Colour kBorderDark    { 0xFF5A5C66 }; // Crisp 1.5px rounded card outlines
+inline const juce::Colour kBorderMid     { 0xFF3A3C46 }; // Secondary ticks & subtle dividers
+inline const juce::Colour kInkPrimary    { 0xFFDCDEE4 }; // Soft cool-white primary text & icons
+inline const juce::Colour kInkMuted      { 0xFF8E909A }; // Lowercase geometric sans labels
 
-// Recessed Contrast Screen Well (Panorama LCD, Telemetry Strip & [ ? INFO ] Inspector)
-inline const juce::Colour kScreenWell    { 0xFF0D0D13 }; // Deep dark recessed interior & text on gold fill
-inline const juce::Colour kScreenShadow  { 0xFF08080C }; // 1px dark top/left inner shadow
-inline const juce::Colour kScreenLip     { 0xFF2A2A38 }; // 1px subtle bottom lip
-inline const juce::Colour kScreenFrame   { 0xFF4E4E66 }; // Stepped inner screen frame
-inline const juce::Colour kScreenText    { 0xFFDCD7BA }; // Crisp parchment text inside dark wells
-inline const juce::Colour kScreenMuted   { 0xFF78776F }; // Muted text & status labels
+// Deep Canvas & Dark Text on Solid Accent Fills
+inline const juce::Colour kScreenWell    { 0xFF0B0C0F }; // Pure black halftone canvas & dark ink on peach/blue
+inline const juce::Colour kScreenShadow  { 0xFF08090B };
+inline const juce::Colour kScreenLip     { 0xFF2C2E38 };
+inline const juce::Colour kScreenFrame   { 0xFF5A5C66 };
+inline const juce::Colour kScreenText    { 0xFFDCDEE4 };
+inline const juce::Colour kScreenMuted   { 0xFF7D808B };
 
-// Accents (Warm Gold, Spring Green, Crystal Blue)
-inline const juce::Colour kSpringGreen   { 0xFF98BB6C }; // Active LEDs, SAG bars, freeze shimmer & mod tick
-inline const juce::Colour kCrystalBlue   { 0xFF7E9CD8 }; // MIX bar & inspector accent
-inline const juce::Colour kSunlitGold    { 0xFFE6C384 }; // Latched button fill, special LED, cursor ▸ & spark
-inline const juce::Colour kDeepGold      { 0xFFD4A94E }; // Active encoder progress arc
+// Dorothy Signature Accents: Warm Peach/Terracotta + Periwinkle Blue + Subtle Sage
+inline const juce::Colour kSpringGreen   { 0xFF8FBF88 }; // Subtle freeze / live mod indicator
+inline const juce::Colour kCrystalBlue   { 0xFF7C94F4 }; // Periwinkle blue pills, wet readouts & left meter
+inline const juce::Colour kSunlitGold    { 0xFFD99B84 }; // Warm peach/terracotta card, readouts & active borders
+inline const juce::Colour kDeepGold      { 0xFFD99B84 }; // Active dial arc & center dot
+inline const juce::Colour kKnobSilver    { 0xFFBFC1C9 }; // Dorothy hero knob brushed silver-grey body
 } // namespace vbloom
 
 struct InspectorEntry
@@ -329,8 +330,8 @@ private:
     // Fixed-height accordion geometry
     static constexpr int kBaseWidth       = 780;
     static constexpr int kInspectorWidth  = 244;
-    static constexpr int kCollapsedHeight = 486;
-    static constexpr int kExpandedHeight  = 658;
+    static constexpr int kCollapsedHeight = 414;
+    static constexpr int kExpandedHeight  = 586;
 
     ActiveDrawer activeDrawer = ActiveDrawer::None; // Collapsed by default; expands on [ + ] click
     bool  inspectorOpen = false;
@@ -342,10 +343,16 @@ private:
     juce::ValueTree slotAState;
     juce::ValueTree slotBState;
 
-    // Layout rects
-    juce::Rectangle<int> lcdArea;
-    juce::Rectangle<int> telemetryArea;
-    juce::Rectangle<int> deckArea;
+    // Layout rects (Dorothy 3-Column Bento Grid)
+    juce::Rectangle<int> lcdArea;       // Center Halftone Dot-Matrix Display
+    juce::Rectangle<int> telemetryArea; // Bottom-Right Twin Meter Card
+    juce::Rectangle<int> deckArea;      // Full bento workspace bounds (for repaints)
+    juce::Rectangle<int> sagCardArea;
+    juce::Rectangle<int> murkCardArea;
+    juce::Rectangle<int> peachCardArea;
+    juce::Rectangle<int> cloudCardArea;
+    juce::Rectangle<int> modeCardArea;
+    juce::Rectangle<int> driftCardArea;
     juce::Rectangle<int> drawerArea;
     juce::Rectangle<int> inspectorArea;
 
