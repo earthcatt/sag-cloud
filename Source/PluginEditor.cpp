@@ -4,7 +4,7 @@
 
 namespace
 {
-constexpr int kPx = 2; // 2px virtual pixel grid
+constexpr int kPx = 2;
 inline int snap2 (int v) noexcept { return (v / kPx) * kPx; }
 
 juce::String resolveCrossPlatformMonoFont()
@@ -21,7 +21,7 @@ juce::String resolveCrossPlatformMonoFont()
 } // namespace
 
 //==============================================================================
-// SunlitParchmentLookAndFeel (Warm Japanese Parchment & Cream Pixel Hardware)
+// SunlitParchmentLookAndFeel
 //==============================================================================
 SunlitParchmentLookAndFeel::SunlitParchmentLookAndFeel()
     : monoTypefaceName (resolveCrossPlatformMonoFont())
@@ -54,28 +54,24 @@ void SunlitParchmentLookAndFeel::drawSteppedWindow (juce::Graphics& g,
     const int y = snap2 (bounds.getY());
     const int w = snap2 (bounds.getWidth());
     const int h = snap2 (bounds.getHeight());
-    if (w < 12 || h < 12)
+    if (w < 10 || h < 10)
         return;
 
-    // Interior fill
     g.setColour (fillCol);
     g.fillRect (x + kPx * 2, y + kPx * 2, w - kPx * 4, h - kPx * 4);
 
-    // Outer stepped outline (notched corners)
     g.setColour (outerBorderCol);
     g.fillRect (x + kPx, y, w - kPx * 2, kPx);
     g.fillRect (x + kPx, y + h - kPx, w - kPx * 2, kPx);
     g.fillRect (x, y + kPx, kPx, h - kPx * 2);
     g.fillRect (x + w - kPx, y + kPx, kPx, h - kPx * 2);
 
-    // Inner bevel/parchment frame
     g.setColour (innerFrameCol);
     g.fillRect (x + kPx * 2, y + kPx, w - kPx * 4, kPx);
     g.fillRect (x + kPx * 2, y + h - kPx * 2, w - kPx * 4, kPx);
     g.fillRect (x + kPx, y + kPx * 2, kPx, h - kPx * 4);
     g.fillRect (x + w - kPx * 2, y + kPx * 2, kPx, h - kPx * 4);
 
-    // Corner pixels
     g.setColour (cornerCol);
     g.fillRect (x + kPx, y + kPx, kPx, kPx);
     g.fillRect (x + w - kPx * 2, y + kPx, kPx, kPx);
@@ -93,6 +89,20 @@ void SunlitParchmentLookAndFeel::drawPixelCursor (juce::Graphics& g, int x, int 
     g.fillRect (sx + kPx * 2, sy + kPx * 2, kPx, kPx);
 }
 
+void SunlitParchmentLookAndFeel::drawPixelPadlock (juce::Graphics& g, int cx, int cy, bool locked, juce::Colour col)
+{
+    const int x = snap2 (cx - 4);
+    const int y = snap2 (cy - 5);
+    g.setColour (col);
+    // Shackle
+    g.fillRect (x + 2, y, 4, 2);
+    g.fillRect (x + 2, y + 2, 2, 2);
+    if (locked)
+        g.fillRect (x + 4, y + 2, 2, 2);
+    // Body
+    g.fillRect (x, y + 4, 8, 6);
+}
+
 void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
                                                    int x, int y, int width, int height,
                                                    float sliderPosProportional,
@@ -100,7 +110,6 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
                                                    float rotaryEndAngle,
                                                    juce::Slider& slider)
 {
-    // Cream / Parchment Pixel-Art Hardware Dial on 2px virtual grid
     const int cx = snap2 (x + width / 2);
     const int cy = snap2 (y + height / 2);
     const int maxCells = std::max (8, (std::min (width, height) / 2) / kPx);
@@ -110,7 +119,7 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
     const int capRCells  = isLarge ? (maxCells - 4) : (maxCells - 3);
     const float angle    = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
-    // 1. Crisp radial ticks (#1F1F28 unlit / #D4A94E sunlit gold active progress arc)
+    // 1. Crisp radial ticks (#8A8575 unlit -> #D4A94E sunlit gold active arc)
     constexpr int kNumSegments = 15;
     for (int i = 0; i < kNumSegments; ++i)
     {
@@ -122,6 +131,21 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
         const bool isLit = (norm <= sliderPosProportional + 0.01f && sliderPosProportional > 0.005f);
         g.setColour (isLit ? vbloom::kDeepGold : vbloom::kBorderMid);
         g.fillRect (cx + gx * kPx, cy + gy * kPx, kPx, kPx);
+    }
+
+    // Live internal modulation pixel tick around outer ring (for SAG / DRF / MRK)
+    if (slider.getProperties().contains ("liveMod"))
+    {
+        const float modOffset = static_cast<float> (slider.getProperties()["liveMod"]);
+        if (std::abs (modOffset) > 0.01f)
+        {
+            const float modNorm = std::clamp (sliderPosProportional + modOffset, 0.0f, 1.0f);
+            const float ma = rotaryStartAngle + modNorm * (rotaryEndAngle - rotaryStartAngle);
+            const int mgx = juce::roundToInt (std::sin (ma) * static_cast<float> (tickRCells));
+            const int mgy = juce::roundToInt (-std::cos (ma) * static_cast<float> (tickRCells));
+            g.setColour (vbloom::kSpringGreen);
+            g.fillRect (cx + mgx * kPx, cy + mgy * kPx, kPx, kPx);
+        }
     }
 
     // 2. Subtle drop shadow offset 1 virtual pixel down-right
@@ -147,9 +171,7 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
 
             juce::Colour cellCol;
             if (d2 > innerSq)
-            {
                 cellCol = (dx + dy <= 0) ? rimTop : vbloom::kInkPrimary;
-            }
             else
             {
                 const int diag = dx + dy;
@@ -169,22 +191,21 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
         }
     }
 
-    // 4. Stepped dark #1F1F28 pointer needle tipped with sunlit gold
+    // 4. Stepped dark #1F1F28 pointer needle
     const float sinA = std::sin (angle);
     const float cosA = -std::cos (angle);
     const int startStep = std::max (2, capRCells / 2);
     const int endStep   = capRCells - 1;
-
+    g.setColour (vbloom::kInkPrimary);
     for (int s = startStep; s <= endStep; ++s)
     {
         const int px = juce::roundToInt (sinA * static_cast<float> (s));
         const int py = juce::roundToInt (cosA * static_cast<float> (s));
-        g.setColour (vbloom::kInkPrimary);
         g.fillRect (cx + px * kPx, cy + py * kPx, kPx, kPx);
     }
 
     // 5. Crisp dark ink numeric readout inside cap
-    g.setFont (makeMonoFont (isLarge ? 9.5f : 8.5f, true));
+    g.setFont (makeMonoFont (isLarge ? 9.5f : 8.2f, true));
     g.setColour (vbloom::kInkPrimary);
     const juce::String valueText = slider.getTextFromValue (slider.getValue());
     const int textW = std::max (24, (capRCells * 2 - 2) * kPx);
@@ -201,11 +222,24 @@ void SunlitParchmentLookAndFeel::drawToggleButton (juce::Graphics& g,
     const auto b = button.getLocalBounds();
     const bool on = button.getToggleState();
 
+    // Compact padlock icon mode for preset LOCK buttons ("L")
+    if (button.getButtonText() == "L")
+    {
+        drawSteppedWindow (g, b,
+                           on ? vbloom::kSunlitGold : (shouldDrawButtonAsHighlighted ? vbloom::kBevelLight : vbloom::kParchment),
+                           on ? vbloom::kInkPrimary : vbloom::kBorderDark,
+                           vbloom::kBevelLight,
+                           vbloom::kInkPrimary);
+        drawPixelPadlock (g, b.getCentreX(), b.getCentreY(), on, vbloom::kInkPrimary);
+        return;
+    }
+
+    const bool showCursor = (b.getWidth() >= 52);
     if (on)
     {
-        // Latched sunlit gold (#E6C384) with crisp dark ink text & #1F1F28 stepped pixel border
         drawSteppedWindow (g, b, vbloom::kSunlitGold, vbloom::kInkPrimary, vbloom::kBevelLight, vbloom::kInkPrimary);
-        drawPixelCursor (g, b.getX() + 6, b.getCentreY() - 5, vbloom::kInkPrimary);
+        if (showCursor)
+            drawPixelCursor (g, b.getX() + 6, b.getCentreY() - 5, vbloom::kInkPrimary);
         g.setColour (vbloom::kInkPrimary);
     }
     else
@@ -215,15 +249,17 @@ void SunlitParchmentLookAndFeel::drawToggleButton (juce::Graphics& g,
                            shouldDrawButtonAsHighlighted ? vbloom::kInkPrimary : vbloom::kBorderDark,
                            vbloom::kBevelLight,
                            vbloom::kBorderDark);
-        if (shouldDrawButtonAsHighlighted)
-            drawPixelCursor (g, b.getX() + 6, b.getCentreY() - 5, vbloom::kDeepGold);
+        if (showCursor && shouldDrawButtonAsHighlighted)
+            drawPixelCursor (g, b.getX() + 6, b.getCentreY() - 5, vbloom::kInkPrimary);
         g.setColour (shouldDrawButtonAsHighlighted ? vbloom::kInkPrimary : vbloom::kInkMuted);
     }
 
-    auto font = makeMonoFont (9.0f, true);
-    font.setExtraKerningFactor (0.05f);
+    auto font = makeMonoFont (8.8f, true);
+    font.setExtraKerningFactor (0.04f);
     g.setFont (font);
-    g.drawFittedText (button.getButtonText(), b.withTrimmedLeft (12).withTrimmedRight (4), juce::Justification::centred, 1);
+    g.drawFittedText (button.getButtonText(),
+                      showCursor ? b.withTrimmedLeft (12).withTrimmedRight (4) : b,
+                      juce::Justification::centred, 1);
 }
 
 void SunlitParchmentLookAndFeel::drawButtonBackground (juce::Graphics& g,
@@ -256,13 +292,13 @@ void SunlitParchmentLookAndFeel::drawButtonText (juce::Graphics& g,
 {
     const bool toggled = button.getToggleState();
     const auto b = button.getLocalBounds();
-    const bool showCursor = (b.getWidth() >= 44) && (shouldDrawButtonAsHighlighted || toggled);
+    const bool showCursor = (b.getWidth() >= 48) && (shouldDrawButtonAsHighlighted || toggled);
 
     if (showCursor)
         drawPixelCursor (g, b.getX() + 5, b.getCentreY() - 5, vbloom::kInkPrimary);
 
-    auto font = makeMonoFont (9.0f, true);
-    font.setExtraKerningFactor (0.05f);
+    auto font = makeMonoFont (8.8f, true);
+    font.setExtraKerningFactor (0.04f);
     g.setFont (font);
     g.setColour (toggled || shouldDrawButtonAsHighlighted ? vbloom::kInkPrimary : vbloom::kInkMuted);
     g.drawFittedText (button.getButtonText(),
@@ -283,7 +319,7 @@ void SunlitParchmentLookAndFeel::drawComboBox (juce::Graphics& g,
                        vbloom::kBevelLight,
                        vbloom::kBorderMid);
 
-    const int ax = snap2 (width - 14);
+    const int ax = snap2 (width - 13);
     const int ay = snap2 (height / 2 - 2);
     g.setColour (vbloom::kInkPrimary);
     g.fillRect (ax,       ay,       kPx * 3, kPx);
@@ -292,8 +328,8 @@ void SunlitParchmentLookAndFeel::drawComboBox (juce::Graphics& g,
 
 void SunlitParchmentLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
-    label.setBounds (8, 2, box.getWidth() - 24, box.getHeight() - 4);
-    label.setFont (makeMonoFont (9.5f, true));
+    label.setBounds (7, 2, box.getWidth() - 22, box.getHeight() - 4);
+    label.setFont (makeMonoFont (9.2f, true));
     label.setColour (juce::Label::textColourId, vbloom::kInkPrimary);
 }
 
@@ -307,7 +343,7 @@ void SunlitParchmentLookAndFeel::drawPopupMenuSectionHeader (juce::Graphics& g,
                                                              const juce::String& sectionName)
 {
     auto font = makeMonoFont (8.5f, true);
-    font.setExtraKerningFactor (0.12f);
+    font.setExtraKerningFactor (0.10f);
     g.setFont (font);
     g.setColour (vbloom::kInkMuted);
     g.drawFittedText ("-- " + sectionName.toUpperCase() + " --", area.reduced (8, 0), juce::Justification::centredLeft, 1);
@@ -339,32 +375,38 @@ void SunlitParchmentLookAndFeel::drawPopupMenuItem (juce::Graphics& g,
         drawPixelCursor (g, area.getX() + 6, area.getCentreY() - 5, vbloom::kInkPrimary);
     }
 
-    g.setFont (makeMonoFont (10.0f, isTicked || isHighlighted));
-    g.setColour (isTicked && ! isHighlighted ? vbloom::kBorderDark : vbloom::kInkPrimary);
+    g.setFont (makeMonoFont (9.8f, isTicked || isHighlighted));
+    g.setColour (vbloom::kInkPrimary);
     g.drawFittedText (text, area.withTrimmedLeft (16).withTrimmedRight (6), juce::Justification::centredLeft, 1);
 }
 
 //==============================================================================
-// SagCloudAudioProcessorEditor — VOLTAGE BLOOM (VB-01 // TOKYO-SPEC)
+// VoltageBloomContent
 //==============================================================================
-SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcessor& p)
-    : AudioProcessorEditor (&p),
-      audioProcessor (p)
+VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::function<void()> onSizeChanged)
+    : audioProcessor (p),
+      sizeChangedCallback (std::move (onSizeChanged))
 {
     setLookAndFeel (&sunlitLnf);
+    setWantsKeyboardFocus (true);
     buildPaperGrainCache();
-    addMouseListener (this, true); // Click-reactive inspector listener for all child controls
+    addMouseListener (this, true);
 
-    // --- Header: Editable BPM Input + Host Sync + Preset Browser + [ ? INFO ] ---
+    // Initialize A/B snapshots from current APVTS state
+    slotAState = audioProcessor.getAPVTS().copyState();
+    slotBState = audioProcessor.getAPVTS().copyState();
+    slotABtn.setToggleState (true, juce::dontSendNotification);
+
+    // --- Header Controls ---
     bpmTitleLabel.setText ("BPM", juce::dontSendNotification);
     bpmTitleLabel.setJustificationType (juce::Justification::centredRight);
-    bpmTitleLabel.setFont (sunlitLnf.makeMonoFont (8.5f, true));
+    bpmTitleLabel.setFont (sunlitLnf.makeMonoFont (8.2f, true));
     bpmTitleLabel.setColour (juce::Label::textColourId, vbloom::kInkMuted);
     addAndMakeVisible (bpmTitleLabel);
 
     bpmValueEditor.setEditable (true, true, false);
     bpmValueEditor.setJustificationType (juce::Justification::centred);
-    bpmValueEditor.setFont (sunlitLnf.makeMonoFont (9.5f, true));
+    bpmValueEditor.setFont (sunlitLnf.makeMonoFont (9.0f, true));
     bpmValueEditor.setColour (juce::Label::backgroundColourId, vbloom::kParchment);
     bpmValueEditor.setColour (juce::Label::outlineColourId, vbloom::kBorderDark);
     bpmValueEditor.setColour (juce::Label::textColourId, vbloom::kInkPrimary);
@@ -387,15 +429,38 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     addAndMakeVisible (hostBpmButton);
     registerInspector (&hostBpmButton, { "HOST SYNC", "同期", "Locks internal tempo clock to your DAW's live project BPM instead of the manual BPM box.", "Leave OFF for standalone or custom polyrhythmic scratch speeds.", 2 });
 
+    latencyModeBtn.onClick = [this]
+    {
+        if (auto* param = audioProcessor.getAPVTS().getParameter ("latencyMode"))
+        {
+            const bool toMix = param->getValue() < 0.5f;
+            param->setValueNotifyingHost (toMix ? 1.0f : 0.0f);
+            latencyModeBtn.setToggleState (toMix, juce::dontSendNotification);
+            latencyModeBtn.setButtonText (toMix ? "MIX" : "TRK");
+        }
+        selectInspectedComponent (&latencyModeBtn);
+    };
+    addAndMakeVisible (latencyModeBtn);
+    registerInspector (&latencyModeBtn, { "TRACK / MIX MODE", "遅延切替", "TRK: 0 ms zero-latency tracking. MIX: 120 ms lookahead enabling Magnetic Print-Through Pre-Echo with DAW PDC.", "Switch to MIX and raise PRE-BLEED in FBK [+] for eerie pre-transient tape ghosts.", 0 });
+
+    slotABtn.onClick = [this] { switchAbSlot (false); };
+    slotBBtn.onClick = [this] { switchAbSlot (true); };
+    addAndMakeVisible (slotABtn);
+    addAndMakeVisible (slotBBtn);
+    registerInspector (&slotABtn, { "A/B COMPARE", "比較", "Instantaneously toggles between two UI-side state snapshots (Slot A and Slot B).", "Tweak freely in Slot B, then click A to verify your mix didn't lose punch.", 7 });
+    registerInspector (&slotBBtn, { "A/B COMPARE", "比較", "Instantaneously toggles between two UI-side state snapshots (Slot A and Slot B).", "Use Cmd+Z / Ctrl+Z anytime to Undo/Redo parameter edits.", 7 });
+
     prevPresetBtn.onClick = [this] { cyclePreset (-1); };
     nextPresetBtn.onClick = [this] { cyclePreset (1); };
     savePresetBtn.onClick = [this] { saveUserPreset(); };
     loadPresetBtn.onClick = [this] { loadUserPreset(); };
+    zoomBtn.onClick       = [this] { cycleZoom(); };
     infoToggleBtn.onClick = [this]
     {
         inspectorOpen = ! inspectorOpen;
         infoToggleBtn.setToggleState (inspectorOpen, juce::dontSendNotification);
-        updateEditorDimensions();
+        if (sizeChangedCallback)
+            sizeChangedCallback();
     };
 
     addAndMakeVisible (prevPresetBtn);
@@ -403,7 +468,9 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     addAndMakeVisible (nextPresetBtn);
     addAndMakeVisible (savePresetBtn);
     addAndMakeVisible (loadPresetBtn);
+    addAndMakeVisible (zoomBtn);
     addAndMakeVisible (infoToggleBtn);
+    registerInspector (&zoomBtn, { "PIXEL ZOOM", "拡大率", "Steps the integer pixel scale cleanly across 100%, 125%, and 150% with zero blur.", "Keeps the 2px virtual pixel grid razor-sharp on Retina/HiDPI displays.", 7 });
 
     const auto& presets = SagCloudAudioProcessor::getFactoryPresets();
     juce::String lastCategory;
@@ -430,28 +497,38 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
 
     // --- Row 1: Primary Bitmap Hardware Dials ---
     setupDial (sagSlider,   sagLabel,   juce::String::fromUTF8 ("SAG // \xe3\x82\xb5\xe3\x82\xb0"), 0.68,
-               { "SAG", "サグ", "Dynamic power-rail droop. Loud hits dip global pitch and apply soft-knee voltage choking.", "Push IN GAIN inside SAG [+] to drive quiet guitars harder.", 1 }, true);
+               { "SAG", "サグ", "Dynamic power-rail droop. Loud hits dip pitch and apply soft-knee voltage choking.", "Hold Shift+Drag for 10x fine tune. Open SAG [+] for LR4 Cross-Band Starve.", 1 }, true);
     setupDial (cloudSlider, cloudLabel, juce::String::fromUTF8 ("CLOUD // \xe9\x9b\xb2"),            0.22,
-               { "CLOUD", "雲", "Tonal granular halo reading a 1.0s circular RAM buffer locked strictly to musical intervals.", "Open CLOUD [+] to try REVERSE swells, RESONATE combs, or VINTAGE 10-bit.", 3 }, true);
+               { "CLOUD", "雲", "Tonal granular halo reading a 1.0s circular buffer locked to musical intervals or MIDI.", "Open CLOUD [+] to latch MIDI Lock and play chords into RESONATE or CLOUD.", 3 }, true);
     setupDial (driftSlider, driftLabel, juce::String::fromUTF8 ("DRIFT // \xe6\x8f\xba"),            0.58,
-               { "DRIFT", "揺", "Slow tape capstan wow & flutter modulating both the main delay line and Cloud grain heads.", "Open DRIFT [+] to engage DIM Mode I/II for Dimension-D BBD widening.", 4 }, true);
+               { "DRIFT", "揺", "Slow tape capstan wow & flutter modulating both main delay and Cloud grain heads.", "Open DRIFT [+] to engage DIM Mode I/II for Dimension-D BBD widening.", 4 }, true);
     setupDial (murkSlider,  murkLabel,  juce::String::fromUTF8 ("MURK // \xe6\xbf\x81"),             0.62,
-               { "MURK", "濁", "Warm asymmetric tape saturation linked to a dark resonant 2-pole low-pass filter.", "Open MURK [+] to shape Tape Bias pre-emphasis and oxide Wear.", 5 }, true);
+               { "MURK", "濁", "Warm asymmetric tape saturation linked to a dark resonant 2-pole low-pass filter.", "When Cross-Band Starve is active, low hits bloom even-order harmonics here.", 5 }, true);
 
-    setupDrawerButton (sagDrawerBtn,      ActiveDrawer::Sag,      { "SAG BAY", "電源回路", "Calibrate Input Gain, Attack/Release, Pitch Depth, Choke, and Power Mode.", "Try DIODE GLUE for punchy 60-120 Hz transformer low-mid bump.", 1 });
-    setupDrawerButton (cloudDrawerBtn,    ActiveDrawer::Cloud,    { "CLOUD BAY", "粒状雲", "Shape Grain Size, Density, Scatter, Smear, Skip, Engine Mode, and 10-bit Tone.", "Latch FREEZE on a chord to lock an infinite ambient tape bed.", 3 });
-    setupDrawerButton (driftDrawerBtn,    ActiveDrawer::Drift,    { "DRIFT BAY", "テープ揺", "Fine-tune Wow/Flutter rates, L/R Phase Offset, and Dimension-D BBD chorus.", "Set Phase to 120-180 deg for wide seasick stereo swimming.", 4 });
+    setupDrawerButton (sagDrawerBtn,      ActiveDrawer::Sag,      { "SAG BAY", "電源回路", "Calibrate Input Gain, Attack/Release, Pitch, Choke, Power Mode, and LR4 Cross-Band Starve.", "Green LED = active; Gold LED = special mode (Diode Glue / Cross-Band Starve).", 1 });
+    setupDrawerButton (cloudDrawerBtn,    ActiveDrawer::Cloud,    { "CLOUD BAY", "粒状雲", "Shape Grain Size, Density, Scatter, Smear, Skip, Engine Mode, Vintage 10, and MIDI Lock.", "Route a MIDI track to VOLTAGE BLOOM and latch MIDI for sympathetic chords.", 3 });
+    setupDrawerButton (driftDrawerBtn,    ActiveDrawer::Drift,    { "DRIFT BAY", "テープ揺", "Fine-tune Wow/Flutter rates, L/R Phase Offset, and Dimension-D BBD chorus.", "Set Phase to 120-180 deg for wide stereo tape swimming.", 4 });
     setupDrawerButton (murkDrawerBtn,     ActiveDrawer::Murk,     { "MURK BAY", "磁気飽和", "Dial Cutoff, Resonance Q, Drive, Grit, L/R Analog Offset, Tape Bias, and Wear.", "Under-bias (<40%) gets crispy; over-bias (>65%) gets thick and dark.", 5 });
-    setupDrawerButton (feedbackDrawerBtn, ActiveDrawer::Feedback, { "FEEDBACK BAY", "帰還回路", "Configure feedback Delay Tap, Amount, and dedicated loop HPF/LPF haze filters.", "Set HPF ~250 Hz and LPF ~3 kHz so repeats melt into warm midrange haze.", 6 });
-    setupDrawerButton (halfTimeDrawerBtn, ActiveDrawer::HalfTime, { "HALF-TIME & SCRATCH", "変速・擦", "Control Speed Ratio, Glide, Reel Brake/Mass, Reverse, and Ableton Vinyl Scratch.", "Automate scratchTrigger for synced patterns or draw scratchPosition curves.", 2 });
+    setupDrawerButton (feedbackDrawerBtn, ActiveDrawer::Feedback, { "FEEDBACK & PRE-ECHO", "帰還・転写", "Configure Delay Tap, Amount, loop HPF/LPF haze, and Magnetic Print-Through Pre-Echo.", "Enable MIX (120ms) in header, then raise PRE-BLEED for smeared pre-echoes.", 6 });
+    setupDrawerButton (halfTimeDrawerBtn, ActiveDrawer::HalfTime, { "HALF-TIME & SCRATCH", "変速・擦", "Control Speed Ratio, Glide, Reel Brake/Mass, Reverse, and Ableton Vinyl Scratch.", "Click & drag either LCD tape reel to audition manual scratching live.", 2 });
 
-    // --- Row 2: Utility Strip ---
+    // --- Row 2: Utility Strip + Preset Locks ---
     setupDial (mixSlider,      mixLabel,      "[ MIX ]", 0.85,
-               { "MASTER MIX", "原音混合", "Global parallel dry/wet blend across the entire Voltage Bloom signal chain.", "Use 50-70% on drum buses to keep transient punch while adding tape glue.", 7 }, false);
+               { "MASTER MIX", "原音混合", "Global parallel dry/wet blend across the entire Voltage Bloom signal chain.", "Click the padlock beside MIX to keep your wet/dry ratio locked across presets.", 7 }, false);
     setupDial (feedbackSlider, feedbackLabel, "[ FBK ]", 0.24,
-               { "FEEDBACK", "帰還量", "Feeds band-limited processed audio back before the Cloud and Murk stages.", "Combine with Cloud RESONATE and high HPF for self-blooming ambient tails.", 6 }, false);
+               { "FEEDBACK", "帰還量", "Feeds band-limited processed audio back before the Cloud and Murk stages.", "Combine with Cloud RESONATE + MIDI Lock for self-blooming chord tails.", 6 }, false);
     setupDial (outputSlider,   outputLabel,   "[ OUT ]", 0.00,
-               { "OUTPUT TRIM", "出力", "Final output level (-18 to +12 dB) feeding the -0.5 dBFS soft safety limiter.", "Watch the OUT bar in the LCD: gold flicker indicates safety limiting.", 7 }, false);
+               { "OUTPUT TRIM", "出力", "Final output level (-18 to +12 dB) feeding the -0.5 dBFS soft safety limiter.", "Click the padlock beside OUT to preserve output gain while browsing presets.", 7 }, false);
+
+    mixLockBtn.setClickingTogglesState (true);
+    mixLockBtn.onClick = [this] { audioProcessor.setLockMix (mixLockBtn.getToggleState()); };
+    addAndMakeVisible (mixLockBtn);
+    registerInspector (&mixLockBtn, { "LOCK MIX", "固定", "Locks Master MIX so browsing the 16 factory presets will not overwrite your blend.", "Ideal when auditioning presets on a parallel return bus (100% wet).", 7 });
+
+    outLockBtn.setClickingTogglesState (true);
+    outLockBtn.onClick = [this] { audioProcessor.setLockOut (outLockBtn.getToggleState()); };
+    addAndMakeVisible (outLockBtn);
+    registerInspector (&outLockBtn, { "LOCK OUTPUT", "固定", "Locks Output Trim so browsing presets preserves your exact gain staging.", "Keeps levels consistent when cycling from Init to Heavy Sag.", 7 });
 
     halfTimeButton.setClickingTogglesState (true);
     addAndMakeVisible (halfTimeButton);
@@ -459,24 +536,33 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
 
     scratchButton.setClickingTogglesState (true);
     addAndMakeVisible (scratchButton);
-    registerInspector (&scratchButton, { "VINYL SCRATCH", "スクラッチ", "Momentary automation trigger firing click-free cosine-windowed buffer scrubs.", "In Ableton: draw a high step on scratchTrigger, or draw custom curves on scratchPosition.", 2 });
+    registerInspector (&scratchButton, { "VINYL SCRATCH", "スクラッチ", "Momentary automation trigger firing click-free cosine-windowed buffer scrubs.", "Automate scratchTrigger for synced patterns, or drag the LCD tape reels directly.", 2 });
 
-    // --- Drawer 1: SAG (6 dials + Power Mode) ---
+    auto initDrawerLabel = [this] (juce::Label& l, const char* txt, juce::Component* targetComp, const InspectorEntry& info)
+    {
+        l.setText (txt, juce::dontSendNotification);
+        l.setJustificationType (juce::Justification::centred);
+        l.setFont (sunlitLnf.makeMonoFont (8.2f, true));
+        l.setColour (juce::Label::textColourId, vbloom::kInkMuted);
+        addChildComponent (l);
+        registerInspector (&l, info, targetComp);
+    };
+
+    // --- Drawer 1: SAG (2 rows) ---
     setupDial (sagMixSlider,     sagMixLabel,     "MIX",     1.0,  { "SAG MIX", "混合", "Parallel wet/dry blend solely for the Sag stage.", "Lower to 50% for parallel battery compression.", 1 }, false);
     setupDial (inputGainSlider,  inputGainLabel,  "IN GAIN", 0.0,  { "INPUT GAIN", "入力利得", "Pre-stage input trim (-12 to +12 dB) before the Sag envelope detector.", "Boost quiet synths/guitars here to make Sag engage harder.", 0 }, false);
     setupDial (sagAttackSlider,  sagAttackLabel,  "ATTACK",  12.0, { "SAG ATTACK", "立上", "Envelope attack time (2-80 ms) controlling how fast loud hits drag pitch down.", "Fast attack (4-8 ms) grabs drum transients; slower attack swells chords.", 1 }, false);
     setupDial (sagReleaseSlider, sagReleaseLabel, "RELEASE", 240.0,{ "SAG RELEASE", "復帰", "Battery recovery time (40-800 ms) returning pitch to nominal.", "Set 300-450 ms for lazy dying 4-track battery recovery.", 1 }, false);
     setupDial (sagPitchSlider,   sagPitchLabel,   "PITCH",   65.0, { "PITCH DEPTH", "音程低下", "Maximum downward Doppler pitch droop in cents (0-150 ct).", "Keep 40-70 ct for subtle warmth, or 110+ ct for broken motor warble.", 1 }, false);
     setupDial (sagChokeSlider,   sagChokeLabel,   "CHOKE",   0.50, { "CHOKE", "電圧圧縮", "Soft-knee voltage compression and power-starved saturation bite.", "Higher choke glues loud hits while letting quiet tails bloom up.", 1 }, false);
+    setupDial (sagSplitSlider,   sagSplitLabel,   "SPLIT",   180.0,{ "LR4 RAIL SPLIT", "分割周波数", "Phase-coherent 4th-order Linkwitz-Riley crossover (80-500 Hz) for Coupled Power-Rail Starvation.", "Set ~140-220 Hz so kick/sub-bass drives V_rail without detuning the low end.", 1 }, false);
+    setupDial (sagStarveSlider,  sagStarveLabel,  "STARVE",  0.0,  { "CROSS-BAND STARVE", "帯域餓死", "Uses Low-Band RMS current draw to starve ONLY the Upper Band's pitch and bloom Murk's even harmonics.", "Raise to 60-100% on full mixes: kicks make the upper chords sag & bloom while sub stays rock-solid.", 1 }, false);
 
-    sagPowerLabel.setText ("POWER", juce::dontSendNotification);
-    sagPowerLabel.setJustificationType (juce::Justification::centred);
-    sagPowerLabel.setFont (sunlitLnf.makeMonoFont (8.5f, true));
-    sagPowerLabel.setColour (juce::Label::textColourId, vbloom::kInkMuted);
-    addChildComponent (sagPowerLabel);
+    const InspectorEntry powerInfo { "POWER MODE", "電源方式", "BATTERY: syrupy droop. DIODE GLUE: fast leveling + 60-120 Hz transformer bump. BROWNOUT AC: asymmetric sag.", "Use DIODE GLUE on bass or drums for tight harmonic weight.", 1 };
+    initDrawerLabel (sagPowerLabel, "POWER", &sagPowerBox, powerInfo);
     sagPowerBox.addItemList ({ "BATTERY", "DIODE GLUE", "BROWNOUT AC" }, 1);
     addChildComponent (sagPowerBox);
-    registerInspector (&sagPowerBox, { "POWER MODE", "電源方式", "BATTERY: syrupy droop. DIODE GLUE: fast leveling + 60-120 Hz transformer bump. BROWNOUT AC: asymmetric sag.", "Use DIODE GLUE on bass or drums for tight harmonic weight.", 1 });
+    registerInspector (&sagPowerBox, powerInfo);
 
     // --- Drawer 2: CLOUD (2 rows) ---
     setupDial (cloudMixSlider,     cloudMixLabel,     "MIX",     1.0,  { "CLOUD MIX", "混合", "Parallel wet/dry blend for the Cloud granular stage.", "Automate for subtle swell-ins without touching main CLOUD depth.", 3 }, false);
@@ -487,35 +573,33 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     setupDial (cloudSmearSlider,   cloudSmearLabel,   "SMEAR",   0.80, { "SMEAR", "窓形状", "Morphs grain envelope from crisp clipped micro-chops (0%) to blurred Hann washes (100%).", "Lower SMEAR on rhythmic synths for percussive granular glitches.", 3 }, false);
     setupDial (cloudSkipSlider,    cloudSkipLabel,    "SKIP",    0.08, { "SKIP CHANCE", "跳躍", "Probability of BPM-synced 1/16 or 1/8 buffer slips while staying tonally locked.", "Set 25-45% with a custom BPM for rhythmic micro-loop stutters.", 3 }, false);
 
-    auto initDrawerLabel = [this] (juce::Label& l, const char* txt)
-    {
-        l.setText (txt, juce::dontSendNotification);
-        l.setJustificationType (juce::Justification::centred);
-        l.setFont (sunlitLnf.makeMonoFont (8.5f, true));
-        l.setColour (juce::Label::textColourId, vbloom::kInkMuted);
-        addChildComponent (l);
-    };
-
-    initDrawerLabel (cloudIntervalLabel, "INTERVAL");
+    const InspectorEntry intInfo { "INTERVAL LOCK", "音程固定", "Locks grain pitch strictly to consonant musical intervals with smooth motor glide.", "Ignored while MIDI Lock is active with held MIDI notes.", 3 };
+    initDrawerLabel (cloudIntervalLabel, "INTERVAL", &cloudIntervalBox, intInfo);
     cloudIntervalBox.addItemList ({ "Unison", "Octaves +/-12", "Fifth +7", "Oct + Fifth" }, 1);
     addChildComponent (cloudIntervalBox);
-    registerInspector (&cloudIntervalBox, { "INTERVAL LOCK", "音程固定", "Locks grain pitch strictly to consonant musical intervals with smooth motor glide.", "Switching intervals mid-phrase bends smoothly using Glide Time.", 3 });
+    registerInspector (&cloudIntervalBox, intInfo);
 
-    initDrawerLabel (cloudEngineLabel, "ENGINE");
+    const InspectorEntry engInfo { "ENGINE MODE", "機関方式", "CLOUD: forward granular halo. REVERSE: backwards shimmer swells. RESONATE: Thiran allpass comb resonator.", "In RESONATE + MIDI Lock, transients ring out as the exact held MIDI chord.", 3 };
+    initDrawerLabel (cloudEngineLabel, "ENGINE", &cloudEngineBox, engInfo);
     cloudEngineBox.addItemList ({ "CLOUD", "REVERSE", "RESONATE" }, 1);
     addChildComponent (cloudEngineBox);
-    registerInspector (&cloudEngineBox, { "ENGINE MODE", "機関方式", "CLOUD: forward granular halo. REVERSE: backwards shimmer swells. RESONATE: tuned 4-comb chordal body.", "Try RESONATE + high Feedback for dreamy acoustic chamber bloom.", 3 });
+    registerInspector (&cloudEngineBox, engInfo);
 
-    initDrawerLabel (cloudBitLabel, "TONE");
+    const InspectorEntry bitInfo { "BIT-DEPTH TONE", "量子化", "CLEAN 24: full-resolution buffer. VINTAGE 10: subtle H910-style 10-bit quantization/aliasing.", "VINTAGE 10 adds crystalline early-digital grit to octave-up shimmer.", 3 };
+    initDrawerLabel (cloudBitLabel, "TONE", &cloudBitBox, bitInfo);
     cloudBitBox.addItemList ({ "CLEAN 24", "VINTAGE 10" }, 1);
     addChildComponent (cloudBitBox);
-    registerInspector (&cloudBitBox, { "BIT-DEPTH TONE", "量子化", "CLEAN 24: full-resolution buffer. VINTAGE 10: subtle H910-style 10-bit quantization/aliasing.", "VINTAGE 10 adds crystalline early-digital grit to octave-up shimmer.", 3 });
+    registerInspector (&cloudBitBox, bitInfo);
+
+    cloudMidiLockButton.setClickingTogglesState (true);
+    addChildComponent (cloudMidiLockButton);
+    registerInspector (&cloudMidiLockButton, { "MIDI LOCK", "MIDI同調", "Sympathetic 6-voice MIDI pool: tunes RESONATE combs (D=fs/f_midi) or CLOUD grain rates (relative to C3) to held chords.", "Route a MIDI track to VOLTAGE BLOOM in Ableton and hold chords while drums or guitar play.", 3 });
 
     cloudFreezeButton.setClickingTogglesState (true);
     addChildComponent (cloudFreezeButton);
-    registerInspector (&cloudFreezeButton, { "FREEZE", "凍結", "Halts recording into the 1.0s buffer so the captured chord loops endlessly.", "Latch FREEZE while playing a chord, then sweep MURK cutoff over it.", 3 });
+    registerInspector (&cloudFreezeButton, { "FREEZE", "凍結", "Halts recording into the 1.0s buffer so the captured chord loops endlessly.", "Tip: click directly on the horizontal tape ribbon in the LCD to toggle FREEZE anytime.", 3 });
 
-    // --- Drawer 3: DRIFT (6 dials + DIM Mode) ---
+    // --- Drawer 3: DRIFT ---
     setupDial (driftMixSlider,          driftMixLabel,          "MIX",     1.0,  { "DRIFT MIX", "混合", "Parallel wet/dry blend for tape Drift & DIM BBD stage.", "At 50% it creates a subtle vintage tape flanging/chorus sheen.", 4 }, false);
     setupDial (driftWowRateSlider,      driftWowRateLabel,      "WOW HZ",  0.34, { "WOW RATE", "ワウ速度", "Slow capstan pitch drift rate (0.05-2.0 Hz).", "Keep 0.2-0.4 Hz for hypnotic lazy tape sway.", 4 }, false);
     setupDial (driftWowDepthSlider,     driftWowDepthLabel,     "WOW AMT", 0.75, { "WOW DEPTH", "ワウ深度", "Intensity of slow sine wow and 2-pole filtered random walk.", "Combine with high PHASE for deep stereo pitch drift.", 4 }, false);
@@ -523,38 +607,42 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     setupDial (driftFlutterDepthSlider, driftFlutterDepthLabel, "FLT AMT", 0.30, { "FLUTTER DEPTH", "フラッタ深度", "Intensity of high-rate tape flutter.", "Keep subtle (20-35%) on sustained pads to avoid seasickness.", 4 }, false);
     setupDial (driftPhaseSlider,        driftPhaseLabel,        "PHASE",   60.0, { "PHASE OFFSET", "位相差", "Decouples Left/Right wow & flutter LFO phases (0-180 deg).", "120-180 deg makes stereo guitars breathe and swim apart.", 4 }, false);
 
-    initDrawerLabel (driftDimLabel, "DIM BBD");
+    const InspectorEntry dimInfo { "DIM MODE", "立体拡張", "Dual opposite-phase modulated 2-6 ms BBD delay lines (Dimension-D / Juno chorus widening).", "Mode I adds subtle width; Mode II blooms wide stereo dimension.", 4 };
+    initDrawerLabel (driftDimLabel, "DIM BBD", &driftDimBox, dimInfo);
     driftDimBox.addItemList ({ "OFF", "I", "II" }, 1);
     addChildComponent (driftDimBox);
-    registerInspector (&driftDimBox, { "DIM MODE", "立体拡張", "Dual opposite-phase modulated 2-6 ms BBD delay lines (Dimension-D / Juno chorus widening).", "Mode I adds subtle width; Mode II blooms wide stereo dimension.", 4 });
+    registerInspector (&driftDimBox, dimInfo);
 
-    // --- Drawer 4: MURK (8 dials, 2 rows of 4) ---
+    // --- Drawer 4: MURK ---
     setupDial (murkMixSlider,      murkMixLabel,      "MIX",     1.0,    { "MURK MIX", "混合", "Parallel wet/dry blend for tape saturation, Bias, Wear & LPF.", "Blend at 65% to retain crisp high-end air alongside dark tape body.", 5 }, false);
     setupDial (murkCutoffSlider,   murkCutoffLabel,   "CUTOFF",  12000.0,{ "LPF CUTOFF", "遮断周波数", "Upper frequency ceiling for the dark resonant 2-pole low-pass filter.", "Automate downward during transitions for submerged underwater builds.", 5 }, false);
     setupDial (murkResSlider,      murkResLabel,      "RES Q",   0.85,   { "RESONANCE Q", "共鳴", "Filter peak emphasis at the low-pass cutoff corner.", "1.2-1.8 Q gives a warm vocal hollowness on Rhodes and guitar.", 5 }, false);
     setupDial (murkDriveSlider,    murkDriveLabel,    "DRIVE",   0.55,   { "TAPE DRIVE", "飽和量", "Asymmetric tanh tape saturation drive.", "Pair high DRIVE with over-biased TAPE BIAS for syrupy compression.", 5 }, false);
-    setupDial (murkGritSlider,     murkGritLabel,     "GRIT",    0.35,   { "HIGH-SHELF GRIT", "粒子感", "Subtle upper-band (>2.6 kHz) sample-and-hold aliasing sheen.", "Adds dusty SP-1200/sampler texture without any hiss floor.", 5 }, false);
+    setupDial (murkGritSlider,     murkGritLabel,     "GRIT",    0.35,   { "HIGH-SHELF GRIT", "粒子感", "Subtle upper-band (>2.6 kHz) sample-and-hold aliasing sheen.", "Adds dusty sampler texture without any hiss floor.", 5 }, false);
     setupDial (murkLrOffsetSlider, murkLrOffsetLabel, "L/R OFF", 0.50,   { "L/R OFFSET", "左右誤差", "Analog component tolerance offset between Left and Right filter/drift circuits.", "50% gives natural ±3% vintage stereo spread without chorus.", 5 }, false);
     setupDial (murkBiasSlider,     murkBiasLabel,     "BIAS",    0.50,   { "TAPE BIAS", "バイアス", "Pre/de-emphasis around tape saturation: <40% under-biased crispy, >65% over-biased thick/dark.", "Under-bias wakes up dull stems; over-bias tames harsh transients.", 5 }, false);
     setupDial (murkWearSlider,     murkWearLabel,     "WEAR",    0.15,   { "TAPE WEAR", "劣化", "Dynamic high-frequency roll-off and subtle oxide dropout dips (zero noise floor).", "25-45% gives aged cassette fragility while staying dead-silent between notes.", 5 }, false);
 
-    // --- Drawer 5: FEEDBACK (5 dials) ---
-    setupDial (fbMixSlider,    fbMixLabel,    "MIX",    1.0,    { "FEEDBACK MIX", "混合", "Parallel wet/dry blend for the feedback loop return.", "Modulate to throw dub-like haze swells on snare hits.", 6 }, false);
-    setupDial (fbDelaySlider,  fbDelayLabel,  "DELAY",  210.0,  { "TAP DELAY", "遅延", "Feedback loop delay tap offset (10-800 ms).", "Short (30-80 ms) creates metallic rooms; 200-350 ms gives warm tape echoes.", 6 }, false);
-    setupDial (fbAmountSlider, fbAmountLabel, "AMOUNT", 0.24,   { "FBK AMOUNT", "帰還量", "Regeneration amount (synced with main [ FBK ] dial).", "Safe soft saturation inside the loop keeps high feedback musical.", 6 }, false);
-    setupDial (fbHpfSlider,    fbHpfLabel,    "HPF",    180.0,  { "LOOP HPF", "低域遮断", "High-pass filter (60-800 Hz) inside the feedback loop only.", "Raise to 300-500 Hz so low-end mud never builds up in long tails.", 6 }, false);
-    setupDial (fbLpfSlider,    fbLpfLabel,    "LPF",    3800.0, { "LOOP LPF", "高域遮断", "Low-pass filter (1.2-12 kHz) inside the feedback loop only.", "Lower to 2.2-3.5 kHz so each repeat dissolves into dark midrange haze.", 6 }, false);
+    // --- Drawer 5: FEEDBACK & PRINT-THROUGH PRE-ECHO ---
+    setupDial (fbMixSlider,        fbMixLabel,        "MIX",      1.0,    { "FEEDBACK MIX", "混合", "Parallel wet/dry blend for the feedback loop return.", "Modulate to throw dub-like haze swells on snare hits.", 6 }, false);
+    setupDial (fbDelaySlider,      fbDelayLabel,      "DELAY",    210.0,  { "TAP DELAY", "遅延", "Feedback loop delay tap offset (10-800 ms).", "Short (30-80 ms) creates metallic rooms; 200-350 ms gives warm tape echoes.", 6 }, false);
+    setupDial (fbAmountSlider,     fbAmountLabel,     "AMOUNT",   0.24,   { "FBK AMOUNT", "帰還量", "Regeneration amount (synced with main [ FBK ] dial).", "Safe soft saturation inside the loop keeps high feedback musical.", 6 }, false);
+    setupDial (fbHpfSlider,        fbHpfLabel,        "HPF",      180.0,  { "LOOP HPF", "低域遮断", "High-pass filter (60-800 Hz) inside the feedback loop only.", "Raise to 300-500 Hz so low-end mud never builds up in long tails.", 6 }, false);
+    setupDial (fbLpfSlider,        fbLpfLabel,        "LPF",      3800.0, { "LOOP LPF", "高域遮断", "Low-pass filter (1.2-12 kHz) inside the feedback loop only.", "Lower to 2.2-3.5 kHz so each repeat dissolves into dark midrange haze.", 6 }, false);
+    setupDial (preEchoBleedSlider, preEchoBleedLabel, "PRE-BLEED",0.0,    { "PRE-ECHO BLEED", "磁気転写", "Magnetic Print-Through: smears sharp transients through a 1.8 kHz LPF + 3 allpass diffusers BEFORE the main hit.", "Switch header TRK -> MIX (120ms lookahead) to activate lookahead pre-echo.", 6 }, false);
+    setupDial (preEchoTimeSlider,  preEchoTimeLabel,  "PRE-TIME", 75.0,   { "PRE-ECHO TIME", "先行時間", "How early (30-120 ms) the smeared magnetic print-through ghost arrives ahead of the main transient.", "65-95 ms creates classic vintage reel-to-reel pre-echo on vocals and snares.", 6 }, false);
 
-    // --- Drawer 6: HALF-TIME, REEL BRAKE & VINYL SCRATCH (2 rows) ---
+    // --- Drawer 6: HALF-TIME, BRAKE & VINYL SCRATCH ---
     setupDial (halfTimeMixSlider,    halfTimeMixLabel,    "MIX",    1.0,   { "HALF-TIME MIX", "混合", "Parallel wet/dry blend for the Varispeed stage.", "At 50% it layers an octave-down shadow under the original track.", 2 }, false);
     setupDial (halfTimeWindowSlider, halfTimeWindowLabel, "WINDOW", 400.0, { "CROSSFADE WIN", "窓長", "Dual-head Hann crossfade length (80-600 ms).", "Longer windows (400+ ms) preserve phrases; short windows chop rhythmically.", 2 }, false);
     setupDial (glideTimeSlider,      glideTimeLabel,      "GLIDE",  240.0, { "GLIDE TIME", "滑走時間", "Exponential motor slew on Half-Time switches and Cloud Interval changes.", "Set 350-600 ms for dramatic cassette motor speed ramps.", 2 }, false);
     setupDial (reelMassSlider,       reelMassLabel,       "MASS",   0.45,  { "REEL MASS", "慣性質量", "Physical flywheel inertia governing Reel Brake stop/start coasting time.", "High MASS (75%+) creates slow, heavy tape-stop coasts when BRAKE fires.", 2 }, false);
 
-    initDrawerLabel (halfTimeRatioLabel, "RATIO");
+    const InspectorEntry ratioInfo { "SPEED RATIO", "変速比", "Selects 0.5x (-12 st), 0.75x (-5 st), or 0.25x (-24 st) varispeed.", "0.75x creates lush fourth-down chords on pads and guitars.", 2 };
+    initDrawerLabel (halfTimeRatioLabel, "RATIO", &halfTimeRatioBox, ratioInfo);
     halfTimeRatioBox.addItemList ({ "0.5x", "0.75x", "0.25x" }, 1);
     addChildComponent (halfTimeRatioBox);
-    registerInspector (&halfTimeRatioBox, { "SPEED RATIO", "変速比", "Selects 0.5x (-12 st), 0.75x (-5 st), or 0.25x (-24 st) varispeed.", "0.75x creates lush fourth-down chords on pads and guitars.", 2 });
+    registerInspector (&halfTimeRatioBox, ratioInfo);
 
     halfTimeReverseButton.setClickingTogglesState (true);
     addChildComponent (halfTimeReverseButton);
@@ -568,16 +656,21 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     setupDial (scratchRateSlider,  scratchRateLabel,  "RATE",    1.5,   { "SCRATCH RATE", "速度", "Free-running scrub velocity (Hz) used when SYNC is set to Free (Hz).", "Switch SYNC to 1/8 or 1/16 to lock rate to your BPM instead.", 2 }, false);
     setupDial (scratchDepthSlider, scratchDepthLabel, "DEPTH",   120.0, { "SCRATCH DEPTH", "深さ", "Circular buffer slice length (20-250 ms) scrubbed during Scratch.", "Short (40-80 ms) gives tight turntable chirps; 180+ ms gives deep rewinds.", 2 }, false);
 
-    initDrawerLabel (scratchPatternLabel, "PATTERN");
+    const InspectorEntry patInfo { "SCRATCH PATTERN", "軌跡", "Scrub curve fired by automation scratchTrigger: Rewind Dip, Baby Scratch, or Drag Stop.", "Draw a short automation gate on scratchTrigger in Ableton to fire on the beat.", 2 };
+    initDrawerLabel (scratchPatternLabel, "PATTERN", &scratchPatternBox, patInfo);
     scratchPatternBox.addItemList ({ "Rewind Dip", "Baby Scratch", "Drag Stop" }, 1);
     addChildComponent (scratchPatternBox);
-    registerInspector (&scratchPatternBox, { "SCRATCH PATTERN", "軌跡", "Scrub curve fired by automation scratchTrigger: Rewind Dip, Baby Scratch, or Drag Stop.", "Draw a short automation gate on scratchTrigger in Ableton to fire on the beat.", 2 });
+    registerInspector (&scratchPatternBox, patInfo);
 
-    initDrawerLabel (scratchSyncLabel, "SYNC");
+    const InspectorEntry syncInfo { "SCRATCH SYNC", "拍同期", "Locks scratch pattern cycle to note divisions of your header BPM or Free Hz.", "1/8 and 1/16 lock tight to Ableton drum grooves.", 2 };
+    initDrawerLabel (scratchSyncLabel, "SYNC", &scratchSyncBox, syncInfo);
     scratchSyncBox.addItemList ({ "Free (Hz)", "1/2", "1/4", "1/8", "1/16", "1/8T" }, 1);
     addChildComponent (scratchSyncBox);
-    registerInspector (&scratchSyncBox, { "SCRATCH SYNC", "拍同期", "Locks scratch pattern cycle to note divisions of your header BPM or Free Hz.", "1/8 and 1/16 lock tight to Ableton drum grooves.", 2 });
+    registerInspector (&scratchSyncBox, syncInfo);
 
+    // Default SAG drawer open in the fixed accordion bay
+    sagDrawerBtn.setToggleState (true, juce::dontSendNotification);
+    sagDrawerBtn.setButtonText ("-");
     updateDrawerVisibility();
 
     // --- Bind all APVTS Attachments ---
@@ -592,13 +685,15 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     halfTimeAttach       = std::make_unique<ButtonAttach> (apvts, "halftime",       halfTimeButton);
     scratchTriggerAttach = std::make_unique<ButtonAttach> (apvts, "scratchTrigger", scratchButton);
 
-    sagMixAttach     = std::make_unique<SliderAttach> (apvts, "sagMix",       sagMixSlider);
-    inputGainAttach  = std::make_unique<SliderAttach> (apvts, "inputGain",    inputGainSlider);
-    sagAttackAttach  = std::make_unique<SliderAttach> (apvts, "sagAttack",    sagAttackSlider);
-    sagReleaseAttach = std::make_unique<SliderAttach> (apvts, "sagRelease",   sagReleaseSlider);
-    sagPitchAttach   = std::make_unique<SliderAttach> (apvts, "sagPitch",     sagPitchSlider);
-    sagChokeAttach   = std::make_unique<SliderAttach> (apvts, "sagChoke",     sagChokeSlider);
-    sagPowerAttach   = std::make_unique<ComboAttach>  (apvts, "sagPowerMode", sagPowerBox);
+    sagMixAttach     = std::make_unique<SliderAttach> (apvts, "sagMix",         sagMixSlider);
+    inputGainAttach  = std::make_unique<SliderAttach> (apvts, "inputGain",      inputGainSlider);
+    sagAttackAttach  = std::make_unique<SliderAttach> (apvts, "sagAttack",      sagAttackSlider);
+    sagReleaseAttach = std::make_unique<SliderAttach> (apvts, "sagRelease",     sagReleaseSlider);
+    sagPitchAttach   = std::make_unique<SliderAttach> (apvts, "sagPitch",       sagPitchSlider);
+    sagChokeAttach   = std::make_unique<SliderAttach> (apvts, "sagChoke",       sagChokeSlider);
+    sagSplitAttach   = std::make_unique<SliderAttach> (apvts, "sagSplitHz",     sagSplitSlider);
+    sagStarveAttach  = std::make_unique<SliderAttach> (apvts, "sagCrossStarve", sagStarveSlider);
+    sagPowerAttach   = std::make_unique<ComboAttach>  (apvts, "sagPowerMode",   sagPowerBox);
 
     cloudMixAttach      = std::make_unique<SliderAttach> (apvts, "cloudMix",        cloudMixSlider);
     cloudSizeAttach     = std::make_unique<SliderAttach> (apvts, "cloudSize",       cloudSizeSlider);
@@ -610,6 +705,7 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     cloudIntervalAttach = std::make_unique<ComboAttach>  (apvts, "cloudInterval",   cloudIntervalBox);
     cloudEngineAttach   = std::make_unique<ComboAttach>  (apvts, "cloudEngineMode", cloudEngineBox);
     cloudBitAttach      = std::make_unique<ComboAttach>  (apvts, "cloudBitDepth",   cloudBitBox);
+    cloudMidiLockAttach = std::make_unique<ButtonAttach> (apvts, "cloudMidiLock",   cloudMidiLockButton);
     cloudFreezeAttach   = std::make_unique<ButtonAttach> (apvts, "cloudFreeze",     cloudFreezeButton);
 
     driftMixAttach          = std::make_unique<SliderAttach> (apvts, "driftMix",          driftMixSlider);
@@ -629,11 +725,13 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     murkBiasAttach     = std::make_unique<SliderAttach> (apvts, "murkTapeBias",  murkBiasSlider);
     murkWearAttach     = std::make_unique<SliderAttach> (apvts, "murkTapeWear",  murkWearSlider);
 
-    fbMixAttach    = std::make_unique<SliderAttach> (apvts, "fbMix",    fbMixSlider);
-    fbDelayAttach  = std::make_unique<SliderAttach> (apvts, "fbDelay",  fbDelaySlider);
-    fbAmountAttach = std::make_unique<SliderAttach> (apvts, "feedback", fbAmountSlider);
-    fbHpfAttach    = std::make_unique<SliderAttach> (apvts, "fbHpf",    fbHpfSlider);
-    fbLpfAttach    = std::make_unique<SliderAttach> (apvts, "fbLpf",    fbLpfSlider);
+    fbMixAttach        = std::make_unique<SliderAttach> (apvts, "fbMix",        fbMixSlider);
+    fbDelayAttach      = std::make_unique<SliderAttach> (apvts, "fbDelay",      fbDelaySlider);
+    fbAmountAttach     = std::make_unique<SliderAttach> (apvts, "feedback",     fbAmountSlider);
+    fbHpfAttach        = std::make_unique<SliderAttach> (apvts, "fbHpf",        fbHpfSlider);
+    fbLpfAttach        = std::make_unique<SliderAttach> (apvts, "fbLpf",        fbLpfSlider);
+    preEchoBleedAttach = std::make_unique<SliderAttach> (apvts, "preEchoBleed", preEchoBleedSlider);
+    preEchoTimeAttach  = std::make_unique<SliderAttach> (apvts, "preEchoTime",  preEchoTimeSlider);
 
     halfTimeMixAttach     = std::make_unique<SliderAttach> (apvts, "halfTimeMix",     halfTimeMixSlider);
     halfTimeRatioAttach   = std::make_unique<ComboAttach>  (apvts, "halfTimeRatio",   halfTimeRatioBox);
@@ -654,23 +752,20 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     grainPos.fill (0.5f);
     grainAmp.fill (0.0f);
 
-    updateEditorDimensions();
     startTimerHz (kTimerHz);
 }
 
-SagCloudAudioProcessorEditor::~SagCloudAudioProcessorEditor()
+VoltageBloomContent::~VoltageBloomContent()
 {
     stopTimer();
     removeMouseListener (this);
     setLookAndFeel (nullptr);
 }
 
-void SagCloudAudioProcessorEditor::buildPaperGrainCache()
+void VoltageBloomContent::buildPaperGrainCache()
 {
-    // Pre-generate 128x128 monochrome warm paper / anodized aluminum grain (~2.5% opacity)
     paperGrainImage = juce::Image (juce::Image::ARGB, 128, 128, true);
     uint32_t seed = 0x7B01CAFEu;
-
     for (int y = 0; y < 128; ++y)
     {
         seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5;
@@ -685,7 +780,7 @@ void SagCloudAudioProcessorEditor::buildPaperGrainCache()
     }
 }
 
-void SagCloudAudioProcessorEditor::rebuildLcdGridCache()
+void VoltageBloomContent::rebuildLcdGridCache()
 {
     if (lcdArea.isEmpty())
         return;
@@ -695,10 +790,7 @@ void SagCloudAudioProcessorEditor::rebuildLcdGridCache()
     lcdDotGridCache = juce::Image (juce::Image::ARGB, w, h, true);
     juce::Graphics g (lcdDotGridCache);
 
-    // Dark recessed screen cavity (#181820) with #101016 top/left shadow & #2D2D3A bottom lip
     g.fillAll (vbloom::kScreenWell);
-
-    // Subtle 2x2 unlit LCD dot-matrix grid at ~0.06 alpha
     g.setColour (vbloom::kScreenMuted.withAlpha (0.065f));
     for (int y = 4; y < h - 4; y += 3)
         for (int x = 4; x < w - 4; x += 3)
@@ -712,22 +804,14 @@ void SagCloudAudioProcessorEditor::rebuildLcdGridCache()
     g.fillRect (w - 2, 0, 2, h);
 }
 
-void SagCloudAudioProcessorEditor::updateEditorDimensions()
-{
-    const int targetW = kBaseWidth + (inspectorOpen ? kInspectorWidth : 0);
-    const int targetH = (activeDrawer == ActiveDrawer::None)
-                            ? kCollapsedHeight
-                            : (isTwoRowDrawer() ? kDrawer2RowHeight : kDrawer1RowHeight);
-    setSize (targetW, targetH);
-    repaint();
-}
-
-void SagCloudAudioProcessorEditor::registerInspector (juce::Component* comp, const InspectorEntry& entry)
+void VoltageBloomContent::registerInspector (juce::Component* comp, const InspectorEntry& entry, juce::Component* valueSource)
 {
     inspectorMap[comp] = entry;
+    if (valueSource != nullptr)
+        inspectorValueSourceMap[comp] = valueSource;
 }
 
-void SagCloudAudioProcessorEditor::selectInspectedComponent (juce::Component* comp)
+void VoltageBloomContent::selectInspectedComponent (juce::Component* comp)
 {
     if (comp == nullptr)
         return;
@@ -744,13 +828,11 @@ void SagCloudAudioProcessorEditor::selectInspectedComponent (juce::Component* co
     }
 }
 
-void SagCloudAudioProcessorEditor::mouseDown (const juce::MouseEvent& event)
+juce::String VoltageBloomContent::getLiveValueString (juce::Component* comp) const
 {
-    selectInspectedComponent (event.originalComponent);
-}
+    if (auto it = inspectorValueSourceMap.find (comp); it != inspectorValueSourceMap.end())
+        comp = it->second;
 
-juce::String SagCloudAudioProcessorEditor::getLiveValueString (juce::Component* comp) const
-{
     if (auto* s = dynamic_cast<juce::Slider*> (comp))
         return s->getTextFromValue (s->getValue());
     if (auto* cb = dynamic_cast<juce::ComboBox*> (comp))
@@ -759,18 +841,112 @@ juce::String SagCloudAudioProcessorEditor::getLiveValueString (juce::Component* 
         return tb->getToggleState() ? "ON" : "OFF";
     if (comp == &bpmValueEditor)
         return bpmValueEditor.getText() + " BPM";
+    if (comp == &latencyModeBtn)
+        return latencyModeBtn.getToggleState() ? "MIX (120ms)" : "TRACK (0ms)";
     return {};
 }
 
-void SagCloudAudioProcessorEditor::setupDial (juce::Slider& slider,
-                                              juce::Label& label,
-                                              const juce::String& text,
-                                              double defaultVal,
-                                              const InspectorEntry& info,
-                                              bool isLarge)
+bool VoltageBloomContent::keyPressed (const juce::KeyPress& key)
 {
-    slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
-    slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    const auto mods = key.getModifiers();
+    if (mods.isCommandDown())
+    {
+        if (key.getKeyCode() == 'z' || key.getKeyCode() == 'Z')
+        {
+            if (mods.isShiftDown())
+                audioProcessor.getUndoManager().redo();
+            else
+                audioProcessor.getUndoManager().undo();
+            return true;
+        }
+        if (key.getKeyCode() == 'y' || key.getKeyCode() == 'Y')
+        {
+            audioProcessor.getUndoManager().redo();
+            return true;
+        }
+    }
+    return false;
+}
+
+void VoltageBloomContent::mouseDown (const juce::MouseEvent& event)
+{
+    // Direct manipulation inside the Bitmap Tape LCD
+    if (event.originalComponent == this)
+    {
+        const auto pos = event.getPosition();
+
+        // 1. Click & drag either tape reel -> live manual scratching
+        if (leftReelHit.contains (pos) || rightReelHit.contains (pos))
+        {
+            isDraggingReel = true;
+            reelDragStartX = pos.x;
+            selectInspectedComponent (&scratchButton);
+            return;
+        }
+
+        // 2. Click horizontal tape ribbon -> toggle FREEZE immediately
+        if (tapeRibbonHit.contains (pos))
+        {
+            if (auto* param = audioProcessor.getAPVTS().getParameter ("cloudFreeze"))
+                param->setValueNotifyingHost (param->getValue() > 0.5f ? 0.0f : 1.0f);
+            selectInspectedComponent (&cloudFreezeButton);
+            return;
+        }
+
+        // 3. Click telemetry bars -> open corresponding accordion drawer + update inspector
+        if (sagBarHit.contains (pos))
+        {
+            if (activeDrawer != ActiveDrawer::Sag)
+                toggleDrawer (ActiveDrawer::Sag);
+            selectInspectedComponent (&sagSlider);
+            return;
+        }
+        if (mixBarHit.contains (pos))
+        {
+            if (activeDrawer != ActiveDrawer::Feedback)
+                toggleDrawer (ActiveDrawer::Feedback);
+            selectInspectedComponent (&mixSlider);
+            return;
+        }
+        if (outBarHit.contains (pos))
+        {
+            if (activeDrawer != ActiveDrawer::Murk)
+                toggleDrawer (ActiveDrawer::Murk);
+            selectInspectedComponent (&outputSlider);
+            return;
+        }
+    }
+
+    selectInspectedComponent (event.originalComponent);
+}
+
+void VoltageBloomContent::mouseDrag (const juce::MouseEvent& event)
+{
+    if (isDraggingReel && event.originalComponent == this)
+    {
+        const float deltaNorm = std::clamp (static_cast<float> (event.getPosition().x - reelDragStartX) / 70.0f, -1.0f, 1.0f);
+        if (auto* param = audioProcessor.getAPVTS().getParameter ("scratchPosition"))
+            param->setValueNotifyingHost (param->convertTo0to1 (deltaNorm));
+    }
+}
+
+void VoltageBloomContent::mouseUp (const juce::MouseEvent& event)
+{
+    if (isDraggingReel && event.originalComponent == this)
+    {
+        isDraggingReel = false;
+        if (auto* param = audioProcessor.getAPVTS().getParameter ("scratchPosition"))
+            param->setValueNotifyingHost (param->convertTo0to1 (0.0f));
+    }
+}
+
+void VoltageBloomContent::setupDial (PixelKnob& slider,
+                                     juce::Label& label,
+                                     const juce::String& text,
+                                     double defaultVal,
+                                     const InspectorEntry& info,
+                                     bool isLarge)
+{
     slider.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f,
                                 juce::MathConstants<float>::pi * 2.75f,
                                 true);
@@ -780,16 +956,19 @@ void SagCloudAudioProcessorEditor::setupDial (juce::Slider& slider,
 
     label.setText (text, juce::dontSendNotification);
     label.setJustificationType (juce::Justification::centred);
-    auto font = sunlitLnf.makeMonoFont (isLarge ? 9.5f : 8.5f, true);
-    font.setExtraKerningFactor (0.05f);
+    auto font = sunlitLnf.makeMonoFont (isLarge ? 9.5f : 8.2f, true);
+    font.setExtraKerningFactor (0.04f);
     label.setFont (font);
     label.setColour (juce::Label::textColourId, isLarge ? vbloom::kInkPrimary : vbloom::kInkMuted);
     addAndMakeVisible (label);
+
+    // Click-Label-to-Inspect without nudging the knob's value
+    registerInspector (&label, info, &slider);
 }
 
-void SagCloudAudioProcessorEditor::setupDrawerButton (juce::TextButton& btn,
-                                                      ActiveDrawer target,
-                                                      const InspectorEntry& info)
+void VoltageBloomContent::setupDrawerButton (juce::TextButton& btn,
+                                             ActiveDrawer target,
+                                             const InspectorEntry& info)
 {
     btn.onClick = [this, target, &btn]
     {
@@ -800,8 +979,9 @@ void SagCloudAudioProcessorEditor::setupDrawerButton (juce::TextButton& btn,
     registerInspector (&btn, info);
 }
 
-void SagCloudAudioProcessorEditor::toggleDrawer (ActiveDrawer target)
+void VoltageBloomContent::toggleDrawer (ActiveDrawer target)
 {
+    // Strict mutually-exclusive accordion (fixed window height, never balloons)
     activeDrawer = (activeDrawer == target) ? ActiveDrawer::None : target;
 
     auto syncBtn = [this] (juce::TextButton& b, ActiveDrawer d)
@@ -819,10 +999,10 @@ void SagCloudAudioProcessorEditor::toggleDrawer (ActiveDrawer target)
     syncBtn (halfTimeDrawerBtn, ActiveDrawer::HalfTime);
 
     updateDrawerVisibility();
-    updateEditorDimensions();
+    repaint (drawerArea.expanded (4));
 }
 
-void SagCloudAudioProcessorEditor::updateDrawerVisibility()
+void VoltageBloomContent::updateDrawerVisibility()
 {
     const bool showSag   = (activeDrawer == ActiveDrawer::Sag);
     const bool showCloud = (activeDrawer == ActiveDrawer::Cloud);
@@ -838,6 +1018,8 @@ void SagCloudAudioProcessorEditor::updateDrawerVisibility()
     sagPitchSlider.setVisible (showSag);   sagPitchLabel.setVisible (showSag);
     sagChokeSlider.setVisible (showSag);   sagChokeLabel.setVisible (showSag);
     sagPowerBox.setVisible (showSag);      sagPowerLabel.setVisible (showSag);
+    sagSplitSlider.setVisible (showSag);   sagSplitLabel.setVisible (showSag);
+    sagStarveSlider.setVisible (showSag);  sagStarveLabel.setVisible (showSag);
 
     cloudMixSlider.setVisible (showCloud);     cloudMixLabel.setVisible (showCloud);
     cloudSizeSlider.setVisible (showCloud);    cloudSizeLabel.setVisible (showCloud);
@@ -849,6 +1031,7 @@ void SagCloudAudioProcessorEditor::updateDrawerVisibility()
     cloudIntervalBox.setVisible (showCloud);   cloudIntervalLabel.setVisible (showCloud);
     cloudEngineBox.setVisible (showCloud);     cloudEngineLabel.setVisible (showCloud);
     cloudBitBox.setVisible (showCloud);        cloudBitLabel.setVisible (showCloud);
+    cloudMidiLockButton.setVisible (showCloud);
     cloudFreezeButton.setVisible (showCloud);
 
     driftMixSlider.setVisible (showDrift);          driftMixLabel.setVisible (showDrift);
@@ -868,11 +1051,13 @@ void SagCloudAudioProcessorEditor::updateDrawerVisibility()
     murkBiasSlider.setVisible (showMurk);     murkBiasLabel.setVisible (showMurk);
     murkWearSlider.setVisible (showMurk);     murkWearLabel.setVisible (showMurk);
 
-    fbMixSlider.setVisible (showFb);    fbMixLabel.setVisible (showFb);
-    fbDelaySlider.setVisible (showFb);  fbDelayLabel.setVisible (showFb);
-    fbAmountSlider.setVisible (showFb); fbAmountLabel.setVisible (showFb);
-    fbHpfSlider.setVisible (showFb);    fbHpfLabel.setVisible (showFb);
-    fbLpfSlider.setVisible (showFb);    fbLpfLabel.setVisible (showFb);
+    fbMixSlider.setVisible (showFb);        fbMixLabel.setVisible (showFb);
+    fbDelaySlider.setVisible (showFb);      fbDelayLabel.setVisible (showFb);
+    fbAmountSlider.setVisible (showFb);     fbAmountLabel.setVisible (showFb);
+    fbHpfSlider.setVisible (showFb);        fbHpfLabel.setVisible (showFb);
+    fbLpfSlider.setVisible (showFb);        fbLpfLabel.setVisible (showFb);
+    preEchoBleedSlider.setVisible (showFb); preEchoBleedLabel.setVisible (showFb);
+    preEchoTimeSlider.setVisible (showFb);  preEchoTimeLabel.setVisible (showFb);
 
     halfTimeMixSlider.setVisible (showHt);    halfTimeMixLabel.setVisible (showHt);
     halfTimeRatioBox.setVisible (showHt);     halfTimeRatioLabel.setVisible (showHt);
@@ -889,7 +1074,39 @@ void SagCloudAudioProcessorEditor::updateDrawerVisibility()
     scratchDepthSlider.setVisible (showHt); scratchDepthLabel.setVisible (showHt);
 }
 
-void SagCloudAudioProcessorEditor::cyclePreset (int delta)
+void VoltageBloomContent::switchAbSlot (bool toSlotB)
+{
+    if (toSlotB == isSlotB)
+        return;
+
+    auto& apvts = audioProcessor.getAPVTS();
+    if (isSlotB)
+        slotBState = apvts.copyState();
+    else
+        slotAState = apvts.copyState();
+
+    isSlotB = toSlotB;
+    const auto& restoreTree = isSlotB ? slotBState : slotAState;
+    if (restoreTree.isValid())
+        apvts.replaceState (restoreTree.createCopy());
+
+    slotABtn.setToggleState (! isSlotB, juce::dontSendNotification);
+    slotBBtn.setToggleState (isSlotB, juce::dontSendNotification);
+    repaint();
+}
+
+void VoltageBloomContent::cycleZoom()
+{
+    zoomStep = (zoomStep + 1) % 3;
+    static constexpr float kScales[3] = { 1.0f, 1.25f, 1.50f };
+    static constexpr const char* kLabels[3] = { "100%", "125%", "150%" };
+    zoomFactor = kScales[zoomStep];
+    zoomBtn.setButtonText (kLabels[zoomStep]);
+    if (sizeChangedCallback)
+        sizeChangedCallback();
+}
+
+void VoltageBloomContent::cyclePreset (int delta)
 {
     int idx = audioProcessor.getCurrentProgram() + delta;
     if (idx < 0)
@@ -901,7 +1118,7 @@ void SagCloudAudioProcessorEditor::cyclePreset (int delta)
     presetBox.setSelectedId (idx + 1, juce::dontSendNotification);
 }
 
-juce::File SagCloudAudioProcessorEditor::getUserPresetDirectory() const
+juce::File VoltageBloomContent::getUserPresetDirectory() const
 {
     auto dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
                    .getChildFile ("VOLTAGE_BLOOM_Presets");
@@ -910,7 +1127,7 @@ juce::File SagCloudAudioProcessorEditor::getUserPresetDirectory() const
     return dir;
 }
 
-void SagCloudAudioProcessorEditor::saveUserPreset()
+void VoltageBloomContent::saveUserPreset()
 {
     activeFileChooser = std::make_unique<juce::FileChooser> (
         "Save VOLTAGE BLOOM Preset",
@@ -926,7 +1143,7 @@ void SagCloudAudioProcessorEditor::saveUserPreset()
                                     });
 }
 
-void SagCloudAudioProcessorEditor::loadUserPreset()
+void VoltageBloomContent::loadUserPreset()
 {
     activeFileChooser = std::make_unique<juce::FileChooser> (
         "Load VOLTAGE BLOOM Preset",
@@ -942,7 +1159,67 @@ void SagCloudAudioProcessorEditor::loadUserPreset()
                                     });
 }
 
-void SagCloudAudioProcessorEditor::timerCallback()
+juce::Colour VoltageBloomContent::getModuleLedColour (ActiveDrawer drawer) const noexcept
+{
+    switch (drawer)
+    {
+        case ActiveDrawer::Sag:
+        {
+            if (sagMixSlider.getValue() < 0.01 || sagSlider.getValue() < 0.01)
+                return vbloom::kBorderMid;
+            if (sagPowerBox.getSelectedId() > 1 || sagStarveSlider.getValue() > 0.02)
+                return vbloom::kSunlitGold;
+            return vbloom::kSpringGreen;
+        }
+        case ActiveDrawer::Cloud:
+        {
+            if (cloudMixSlider.getValue() < 0.01 || cloudSlider.getValue() < 0.01)
+                return vbloom::kBorderMid;
+            if (cloudEngineBox.getSelectedId() > 1 || cloudBitBox.getSelectedId() > 1
+                || cloudMidiLockButton.getToggleState() || cloudFreezeButton.getToggleState())
+                return vbloom::kSunlitGold;
+            return vbloom::kSpringGreen;
+        }
+        case ActiveDrawer::Drift:
+        {
+            if (driftMixSlider.getValue() < 0.01 || (driftSlider.getValue() < 0.01 && driftDimBox.getSelectedId() <= 1))
+                return vbloom::kBorderMid;
+            if (driftDimBox.getSelectedId() > 1)
+                return vbloom::kSunlitGold;
+            return vbloom::kSpringGreen;
+        }
+        case ActiveDrawer::Murk:
+        {
+            if (murkMixSlider.getValue() < 0.01 || murkSlider.getValue() < 0.01)
+                return vbloom::kBorderMid;
+            if (murkWearSlider.getValue() > 0.25 || std::abs (murkBiasSlider.getValue() - 0.5) > 0.15)
+                return vbloom::kSunlitGold;
+            return vbloom::kSpringGreen;
+        }
+        case ActiveDrawer::Feedback:
+        {
+            const bool preOn = (latencyModeBtn.getToggleState() && preEchoBleedSlider.getValue() > 0.02);
+            if (preOn)
+                return vbloom::kSunlitGold;
+            if (fbMixSlider.getValue() < 0.01 || feedbackSlider.getValue() < 0.01)
+                return vbloom::kBorderMid;
+            return vbloom::kSpringGreen;
+        }
+        case ActiveDrawer::HalfTime:
+        {
+            if (reelBrakeButton.getToggleState() || halfTimeReverseButton.getToggleState() || scratchButton.getToggleState())
+                return vbloom::kSunlitGold;
+            if (halfTimeButton.getToggleState() && halfTimeMixSlider.getValue() > 0.01)
+                return vbloom::kSpringGreen;
+            return vbloom::kBorderMid;
+        }
+        case ActiveDrawer::None:
+        default:
+            return vbloom::kBorderMid;
+    }
+}
+
+void VoltageBloomContent::timerCallback()
 {
     audioProcessor.getScopeBuffer().copyLatestSamples (scopeSamples.data(), kScopePoints);
 
@@ -954,11 +1231,10 @@ void SagCloudAudioProcessorEditor::timerCallback()
                           : (smoothedOutPeak * 0.86f + blockPeak * 0.14f);
 
     const auto& tel = audioProcessor.getTelemetry();
-    const float rawSag = tel.sagLevel.load (std::memory_order_relaxed);
-    smoothedSagVisual = smoothedSagVisual * 0.70f + rawSag * 0.30f;
-
-    smoothedDriftX = smoothedDriftX * 0.84f + tel.driftX.load (std::memory_order_relaxed) * 0.16f;
-    smoothedDriftY = smoothedDriftY * 0.84f + tel.driftY.load (std::memory_order_relaxed) * 0.16f;
+    smoothedSagVisual  = smoothedSagVisual * 0.70f + tel.sagLevel.load (std::memory_order_relaxed) * 0.30f;
+    smoothedRailStarve = smoothedRailStarve * 0.70f + tel.railStarve.load (std::memory_order_relaxed) * 0.30f;
+    smoothedDriftX     = smoothedDriftX * 0.84f + tel.driftX.load (std::memory_order_relaxed) * 0.16f;
+    smoothedDriftY     = smoothedDriftY * 0.84f + tel.driftY.load (std::memory_order_relaxed) * 0.16f;
 
     currentGlideRatio     = tel.glideRatio.load (std::memory_order_relaxed);
     scratchActiveVisual   = tel.scratchActive.load (std::memory_order_relaxed);
@@ -968,6 +1244,17 @@ void SagCloudAudioProcessorEditor::timerCallback()
         limiterFlashAlpha = 1.0f;
     else
         limiterFlashAlpha *= 0.78f;
+
+    // Sync TRK / MIX button with APVTS
+    if (auto* lp = audioProcessor.getAPVTS().getRawParameterValue ("latencyMode"))
+    {
+        const bool isMix = juce::roundToInt (lp->load (std::memory_order_relaxed)) == 1;
+        if (latencyModeBtn.getToggleState() != isMix)
+        {
+            latencyModeBtn.setToggleState (isMix, juce::dontSendNotification);
+            latencyModeBtn.setButtonText (isMix ? "MIX" : "TRK");
+        }
+    }
 
     if (! bpmValueEditor.isBeingEdited())
     {
@@ -979,11 +1266,12 @@ void SagCloudAudioProcessorEditor::timerCallback()
         }
     }
 
-    // Advance pixel-art tape reel rotation:
-    // - Pauses when FREEZE is latched
-    // - Jerks forward/backward with SCRATCH velocity (+ gold spark flash)
-    // - Smoothly ramps with HALF-TIME / GLIDE / BRAKE and flips on REVERSE
-    // - Bogs down slightly when SAG hits hard
+    // Push live modulation pixel offsets onto SAG, DRF, and MRK bitmap knobs
+    sagSlider.getProperties().set   ("liveMod", -smoothedSagVisual * 0.32f);
+    driftSlider.getProperties().set ("liveMod", smoothedDriftX * static_cast<float> (driftSlider.getValue()) * 0.25f);
+    murkSlider.getProperties().set  ("liveMod", smoothedRailStarve * 0.35f);
+
+    // Advance tape reel rotation
     constexpr float kTwoPi = juce::MathConstants<float>::twoPi;
     const bool freezeOn = cloudFreezeButton.getToggleState();
 
@@ -1017,49 +1305,62 @@ void SagCloudAudioProcessorEditor::timerCallback()
         grainAmp[i] = tel.grainAmp[i].load (std::memory_order_relaxed);
     }
 
+    // Repaint LCD + primary knob rings + glanceable status LEDs
     repaint (lcdArea);
+    repaint (deckArea);
     if (inspectorOpen && selectedInspectedComp != nullptr)
-        repaint (inspectorArea.withHeight (56)); // keep live value readout crisp while dragging
+        repaint (inspectorArea.withHeight (56));
 }
 
-void SagCloudAudioProcessorEditor::resized()
+void VoltageBloomContent::resized()
 {
-    constexpr int pad = 16;
+    constexpr int pad = 14;
     constexpr int headerH = 44;
 
-    // Header layout stays anchored within kBaseWidth (720px)
-    bpmTitleLabel.setBounds  (186, 12, 24, 22);
-    bpmValueEditor.setBounds (212, 12, 46, 22);
-    hostBpmButton.setBounds  (262, 12, 52, 22);
+    // Header Bar (anchored within kBaseWidth = 780)
+    bpmTitleLabel.setBounds  (154, 12, 24, 22);
+    bpmValueEditor.setBounds (180, 12, 44, 22);
+    hostBpmButton.setBounds  (227, 12, 40, 22);
+    latencyModeBtn.setBounds (271, 12, 38, 22);
+    slotABtn.setBounds       (314, 12, 20, 22);
+    slotBBtn.setBounds       (336, 12, 20, 22);
 
     int rx = kBaseWidth - pad;
-    infoToggleBtn.setBounds (rx - 62, 12, 62, 22); rx -= 66;
-    loadPresetBtn.setBounds (rx - 42, 12, 42, 22); rx -= 45;
-    savePresetBtn.setBounds (rx - 42, 12, 42, 22); rx -= 47;
-    nextPresetBtn.setBounds (rx - 20, 12, 20, 22); rx -= 22;
+    infoToggleBtn.setBounds (rx - 58, 12, 58, 22); rx -= 61;
+    zoomBtn.setBounds       (rx - 40, 12, 40, 22); rx -= 43;
+    loadPresetBtn.setBounds (rx - 34, 12, 34, 22); rx -= 37;
+    savePresetBtn.setBounds (rx - 34, 12, 34, 22); rx -= 38;
+    nextPresetBtn.setBounds (rx - 18, 12, 18, 22); rx -= 20;
     presetBox.setBounds     (rx - 134, 12, 134, 22); rx -= 136;
-    prevPresetBtn.setBounds (rx - 20, 12, 20, 22);
+    prevPresetBtn.setBounds (rx - 18, 12, 18, 22);
 
-    // Top Center Recessed Bitmap Tape Machine LCD Bay (688 x 172 px)
-    lcdArea = juce::Rectangle<int> (pad, headerH + 6, kBaseWidth - pad * 2, 172);
+    // Top Recessed Bitmap Tape Machine LCD Bay (752 x 168 px)
+    lcdArea = juce::Rectangle<int> (pad, headerH + 6, kBaseWidth - pad * 2, 168);
     rebuildLcdGridCache();
 
+    // Direct manipulation hitboxes inside LCD
+    leftReelHit   = juce::Rectangle<int> (lcdArea.getX() + 44,  lcdArea.getY() + 14, 108, 104);
+    rightReelHit  = juce::Rectangle<int> (lcdArea.getX() + 266, lcdArea.getY() + 14, 108, 104);
+    tapeRibbonHit = juce::Rectangle<int> (lcdArea.getX() + 56,  lcdArea.getY() + 114, 306, 44);
+    sagBarHit     = juce::Rectangle<int> (lcdArea.getX() + 422, lcdArea.getY() + 28, 316, 30);
+    mixBarHit     = juce::Rectangle<int> (lcdArea.getX() + 422, lcdArea.getY() + 60, 316, 30);
+    outBarHit     = juce::Rectangle<int> (lcdArea.getX() + 422, lcdArea.getY() + 92, 316, 30);
+
     // Main Command Deck (Row 1 + Row 2)
-    deckArea = juce::Rectangle<int> (pad, lcdArea.getBottom() + 10, kBaseWidth - pad * 2, 224);
+    deckArea = juce::Rectangle<int> (pad, lcdArea.getBottom() + 10, kBaseWidth - pad * 2, 222);
 
     const int deckX = deckArea.getX() + 12;
     const int deckW = deckArea.getWidth() - 24;
     const int colW  = deckW / 4;
 
-    // Row 1: 4 Primary Bitmap Hardware Dials + [ + ] Drawer Toggles
-    const int row1Y = deckArea.getY() + 10;
+    const int row1Y = deckArea.getY() + 8;
     const int bigDial = 72;
 
-    auto placePrimaryDial = [&] (int col, juce::Slider& s, juce::Label& l, juce::TextButton& b)
+    auto placePrimaryDial = [&] (int col, PixelKnob& s, juce::Label& l, juce::TextButton& b)
     {
         const int cx = snap2 (deckX + col * colW + colW / 2);
         s.setBounds (cx - bigDial / 2, row1Y, bigDial, bigDial);
-        l.setBounds (cx - 72, row1Y + bigDial, 144, 14);
+        l.setBounds (cx - 76, row1Y + bigDial, 152, 14);
         b.setBounds (cx - 14, row1Y + bigDial + 16, 28, 16);
     };
 
@@ -1068,11 +1369,11 @@ void SagCloudAudioProcessorEditor::resized()
     placePrimaryDial (2, driftSlider, driftLabel, driftDrawerBtn);
     placePrimaryDial (3, murkSlider,  murkLabel,  murkDrawerBtn);
 
-    // Row 2: Utility Strip
+    // Row 2: Utility Strip + Padlocks
     const int row2Y = row1Y + bigDial + 46;
     const int smallDial = 48;
 
-    auto placeUtilityDial = [&] (int col, juce::Slider& s, juce::Label& l)
+    auto placeUtilityDial = [&] (int col, PixelKnob& s, juce::Label& l)
     {
         const int cx = snap2 (deckX + col * colW + colW / 2);
         s.setBounds (cx - smallDial / 2, row2Y, smallDial, smallDial);
@@ -1083,48 +1384,56 @@ void SagCloudAudioProcessorEditor::resized()
     placeUtilityDial (1, feedbackSlider, feedbackLabel);
     placeUtilityDial (2, outputSlider,   outputLabel);
 
+    const int mixCx = snap2 (deckX + 0 * colW + colW / 2);
+    mixLockBtn.setBounds (mixCx + 28, row2Y + 14, 18, 18);
+
+    const int outCx = snap2 (deckX + 2 * colW + colW / 2);
+    outLockBtn.setBounds (outCx + 28, row2Y + 14, 18, 18);
+
     const int fbCx = snap2 (deckX + 1 * colW + colW / 2);
     feedbackDrawerBtn.setBounds (fbCx - 14, row2Y + smallDial + 16, 28, 16);
 
     const int col3Cx = snap2 (deckX + 3 * colW + colW / 2);
-    halfTimeButton.setBounds    (col3Cx - 78, row2Y + 12, 84, 28);
-    scratchButton.setBounds     (col3Cx + 10, row2Y + 12, 70, 28);
+    halfTimeButton.setBounds    (col3Cx - 80, row2Y + 12, 84, 28);
+    scratchButton.setBounds     (col3Cx + 8,  row2Y + 12, 72, 28);
     halfTimeDrawerBtn.setBounds (col3Cx - 14, row2Y + smallDial + 16, 28, 16);
 
-    // Expandable Calibration Drawer Bay
-    const int drawerH = isTwoRowDrawer() ? 172 : 100;
-    drawerArea = juce::Rectangle<int> (pad, deckArea.getBottom() + 10, kBaseWidth - pad * 2, drawerH);
+    // Fixed-Height Accordion Calibration Bay (always 164px tall, never changes window height)
+    drawerArea = juce::Rectangle<int> (pad, deckArea.getBottom() + 10, kBaseWidth - pad * 2, 164);
 
-    // Right-Side Dynamic Inspector Panel ([ ? INFO ])
-    inspectorArea = juce::Rectangle<int> (kBaseWidth + 6, 10, kInspectorWidth - 18, getHeight() - 20);
+    // Right-Side Dynamic Inspector Panel
+    inspectorArea = juce::Rectangle<int> (kBaseWidth + 4, 10, kInspectorWidth - 16, kFixedHeight - 20);
 
     const int dX  = drawerArea.getX() + 10;
-    const int dY1 = drawerArea.getY() + 22;
-    const int dY2 = dY1 + 74;
+    const int dY1 = drawerArea.getY() + 20;
+    const int dY2 = dY1 + 70;
     const int dW  = drawerArea.getWidth() - 20;
-    const int dDial = 48;
+    const int dDial = 46;
 
-    auto placeRowDial = [&] (int y, int idx, int totalCols, juce::Slider& s, juce::Label& l)
+    auto placeRowDial = [&] (int y, int idx, int totalCols, PixelKnob& s, juce::Label& l)
     {
         const int slotW = dW / totalCols;
         const int cx = snap2 (dX + idx * slotW + slotW / 2);
         s.setBounds (cx - dDial / 2, y, dDial, dDial);
-        l.setBounds (cx - 40, y + dDial, 80, 14);
+        l.setBounds (cx - 42, y + dDial, 84, 13);
     };
 
-    // Drawer 1: SAG (6 dials + Power Mode ComboBox = 7 slots)
-    placeRowDial (dY1, 0, 7, sagMixSlider,     sagMixLabel);
-    placeRowDial (dY1, 1, 7, inputGainSlider,  inputGainLabel);
-    placeRowDial (dY1, 2, 7, sagAttackSlider,  sagAttackLabel);
-    placeRowDial (dY1, 3, 7, sagReleaseSlider, sagReleaseLabel);
-    placeRowDial (dY1, 4, 7, sagPitchSlider,   sagPitchLabel);
-    placeRowDial (dY1, 5, 7, sagChokeSlider,   sagChokeLabel);
+    // Drawer 1: SAG (2 rows: 6 dials top + Power/Split/Starve bottom)
+    placeRowDial (dY1, 0, 6, sagMixSlider,     sagMixLabel);
+    placeRowDial (dY1, 1, 6, inputGainSlider,  inputGainLabel);
+    placeRowDial (dY1, 2, 6, sagAttackSlider,  sagAttackLabel);
+    placeRowDial (dY1, 3, 6, sagReleaseSlider, sagReleaseLabel);
+    placeRowDial (dY1, 4, 6, sagPitchSlider,   sagPitchLabel);
+    placeRowDial (dY1, 5, 6, sagChokeSlider,   sagChokeLabel);
+
     {
-        const int slotW = dW / 7;
-        const int cx = snap2 (dX + 6 * slotW + slotW / 2);
-        sagPowerBox.setBounds   (cx - 46, dY1 + 12, 92, 24);
-        sagPowerLabel.setBounds (cx - 40, dY1 + dDial, 80, 14);
+        const int slotW = dW / 3;
+        const int c0 = snap2 (dX + 0 * slotW + slotW / 2);
+        sagPowerBox.setBounds   (c0 - 58, dY2 + 12, 116, 24);
+        sagPowerLabel.setBounds (c0 - 44, dY2 + dDial, 88, 13);
     }
+    placeRowDial (dY2, 1, 3, sagSplitSlider,  sagSplitLabel);
+    placeRowDial (dY2, 2, 3, sagStarveSlider, sagStarveLabel);
 
     // Drawer 2: CLOUD (2 rows)
     placeRowDial (dY1, 0, 6, cloudMixSlider,     cloudMixLabel);
@@ -1134,40 +1443,44 @@ void SagCloudAudioProcessorEditor::resized()
     placeRowDial (dY1, 4, 6, cloudScatterSlider, cloudScatterLabel);
     placeRowDial (dY1, 5, 6, cloudSmearSlider,   cloudSmearLabel);
 
-    placeRowDial (dY2, 0, 5, cloudSkipSlider, cloudSkipLabel);
+    placeRowDial (dY2, 0, 6, cloudSkipSlider, cloudSkipLabel);
     {
-        const int slotW = dW / 5;
+        const int slotW = dW / 6;
         const int c1 = snap2 (dX + 1 * slotW + slotW / 2);
-        cloudIntervalBox.setBounds   (c1 - 56, dY2 + 12, 112, 24);
-        cloudIntervalLabel.setBounds (c1 - 44, dY2 + dDial, 88, 14);
+        cloudIntervalBox.setBounds   (c1 - 54, dY2 + 12, 108, 24);
+        cloudIntervalLabel.setBounds (c1 - 44, dY2 + dDial, 88, 13);
 
         const int c2 = snap2 (dX + 2 * slotW + slotW / 2);
-        cloudEngineBox.setBounds   (c2 - 50, dY2 + 12, 100, 24);
-        cloudEngineLabel.setBounds (c2 - 44, dY2 + dDial, 88, 14);
+        cloudEngineBox.setBounds   (c2 - 48, dY2 + 12, 96, 24);
+        cloudEngineLabel.setBounds (c2 - 44, dY2 + dDial, 88, 13);
 
         const int c3 = snap2 (dX + 3 * slotW + slotW / 2);
-        cloudBitBox.setBounds   (c3 - 50, dY2 + 12, 100, 24);
-        cloudBitLabel.setBounds (c3 - 44, dY2 + dDial, 88, 14);
+        cloudBitBox.setBounds   (c3 - 48, dY2 + 12, 96, 24);
+        cloudBitLabel.setBounds (c3 - 44, dY2 + dDial, 88, 13);
 
         const int c4 = snap2 (dX + 4 * slotW + slotW / 2);
-        cloudFreezeButton.setBounds (c4 - 46, dY2 + 10, 92, 28);
+        cloudMidiLockButton.setBounds (c4 - 40, dY2 + 10, 80, 26);
+
+        const int c5 = snap2 (dX + 5 * slotW + slotW / 2);
+        cloudFreezeButton.setBounds (c5 - 42, dY2 + 10, 84, 26);
     }
 
-    // Drawer 3: DRIFT (6 dials + DIM Mode = 7 slots)
-    placeRowDial (dY1, 0, 7, driftMixSlider,          driftMixLabel);
-    placeRowDial (dY1, 1, 7, driftWowRateSlider,      driftWowRateLabel);
-    placeRowDial (dY1, 2, 7, driftWowDepthSlider,     driftWowDepthLabel);
-    placeRowDial (dY1, 3, 7, driftFlutterRateSlider,  driftFlutterRateLabel);
-    placeRowDial (dY1, 4, 7, driftFlutterDepthSlider, driftFlutterDepthLabel);
-    placeRowDial (dY1, 5, 7, driftPhaseSlider,        driftPhaseLabel);
+    // Drawer 3: DRIFT (centered single row in accordion bay)
+    const int dYMid = drawerArea.getY() + 50;
+    placeRowDial (dYMid, 0, 7, driftMixSlider,          driftMixLabel);
+    placeRowDial (dYMid, 1, 7, driftWowRateSlider,      driftWowRateLabel);
+    placeRowDial (dYMid, 2, 7, driftWowDepthSlider,     driftWowDepthLabel);
+    placeRowDial (dYMid, 3, 7, driftFlutterRateSlider,  driftFlutterRateLabel);
+    placeRowDial (dYMid, 4, 7, driftFlutterDepthSlider, driftFlutterDepthLabel);
+    placeRowDial (dYMid, 5, 7, driftPhaseSlider,        driftPhaseLabel);
     {
         const int slotW = dW / 7;
         const int cx = snap2 (dX + 6 * slotW + slotW / 2);
-        driftDimBox.setBounds   (cx - 38, dY1 + 12, 76, 24);
-        driftDimLabel.setBounds (cx - 40, dY1 + dDial, 80, 14);
+        driftDimBox.setBounds   (cx - 40, dYMid + 12, 80, 24);
+        driftDimLabel.setBounds (cx - 40, dYMid + dDial, 80, 13);
     }
 
-    // Drawer 4: MURK (8 dials across 2 rows of 4)
+    // Drawer 4: MURK (2 rows of 4)
     placeRowDial (dY1, 0, 4, murkMixSlider,      murkMixLabel);
     placeRowDial (dY1, 1, 4, murkCutoffSlider,   murkCutoffLabel);
     placeRowDial (dY1, 2, 4, murkResSlider,      murkResLabel);
@@ -1178,20 +1491,23 @@ void SagCloudAudioProcessorEditor::resized()
     placeRowDial (dY2, 2, 4, murkBiasSlider,     murkBiasLabel);
     placeRowDial (dY2, 3, 4, murkWearSlider,     murkWearLabel);
 
-    // Drawer 5: FEEDBACK (5 dials)
+    // Drawer 5: FEEDBACK & PRINT-THROUGH PRE-ECHO (2 rows)
     placeRowDial (dY1, 0, 5, fbMixSlider,    fbMixLabel);
     placeRowDial (dY1, 1, 5, fbDelaySlider,  fbDelayLabel);
     placeRowDial (dY1, 2, 5, fbAmountSlider, fbAmountLabel);
     placeRowDial (dY1, 3, 5, fbHpfSlider,    fbHpfLabel);
     placeRowDial (dY1, 4, 5, fbLpfSlider,    fbLpfLabel);
 
-    // Drawer 6: HALF-TIME, REEL BRAKE & VINYL SCRATCH (2 rows)
+    placeRowDial (dY2, 1, 4, preEchoBleedSlider, preEchoBleedLabel);
+    placeRowDial (dY2, 2, 4, preEchoTimeSlider,  preEchoTimeLabel);
+
+    // Drawer 6: HALF-TIME, BRAKE & VINYL SCRATCH (2 rows)
     placeRowDial (dY1, 0, 7, halfTimeMixSlider, halfTimeMixLabel);
     {
         const int slotW = dW / 7;
         const int c1 = snap2 (dX + 1 * slotW + slotW / 2);
         halfTimeRatioBox.setBounds   (c1 - 38, dY1 + 12, 76, 24);
-        halfTimeRatioLabel.setBounds (c1 - 38, dY1 + dDial, 76, 14);
+        halfTimeRatioLabel.setBounds (c1 - 38, dY1 + dDial, 76, 13);
     }
     placeRowDial (dY1, 2, 7, halfTimeWindowSlider, halfTimeWindowLabel);
     placeRowDial (dY1, 3, 7, glideTimeSlider,      glideTimeLabel);
@@ -1199,9 +1515,9 @@ void SagCloudAudioProcessorEditor::resized()
     {
         const int slotW = dW / 7;
         const int c5 = snap2 (dX + 5 * slotW + slotW / 2);
-        halfTimeReverseButton.setBounds (c5 - 38, dY1 + 10, 76, 28);
+        halfTimeReverseButton.setBounds (c5 - 38, dY1 + 10, 76, 26);
         const int c6 = snap2 (dX + 6 * slotW + slotW / 2);
-        reelBrakeButton.setBounds       (c6 - 42, dY1 + 10, 84, 28);
+        reelBrakeButton.setBounds       (c6 - 42, dY1 + 10, 84, 26);
     }
 
     placeRowDial (dY2, 0, 5, scratchMixSlider, scratchMixLabel);
@@ -1209,21 +1525,20 @@ void SagCloudAudioProcessorEditor::resized()
         const int slotW = dW / 5;
         const int c1 = snap2 (dX + 1 * slotW + slotW / 2);
         scratchPatternBox.setBounds   (c1 - 54, dY2 + 12, 108, 24);
-        scratchPatternLabel.setBounds (c1 - 44, dY2 + dDial, 88, 14);
+        scratchPatternLabel.setBounds (c1 - 44, dY2 + dDial, 88, 13);
 
         const int c2 = snap2 (dX + 2 * slotW + slotW / 2);
         scratchSyncBox.setBounds      (c2 - 46, dY2 + 12, 92, 24);
-        scratchSyncLabel.setBounds    (c2 - 40, dY2 + dDial, 80, 14);
+        scratchSyncLabel.setBounds    (c2 - 40, dY2 + dDial, 80, 13);
     }
     placeRowDial (dY2, 3, 5, scratchRateSlider,  scratchRateLabel);
     placeRowDial (dY2, 4, 5, scratchDepthSlider, scratchDepthLabel);
 }
 
-void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle<int> area) const
+void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle<int> area) const
 {
     g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
 
-    // Outer stepped parchment/ink frame around dark recessed LCD well
     SunlitParchmentLookAndFeel::drawSteppedWindow (g, area.expanded (2),
                                                    vbloom::kScreenWell, vbloom::kBorderDark,
                                                    vbloom::kBevelLight, vbloom::kInkPrimary);
@@ -1249,12 +1564,11 @@ void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::
         }
     };
 
-    // Vertical divider separating Tape Transport (left/center) and Telemetry (right)
     const int dividerCol = 136;
     for (int r = 1; r < rows - 1; ++r)
         setPixel (dividerCol, r, vbloom::kScreenFrame.withAlpha (0.55f));
 
-    // --- 1. Running Pixel-Art Reel-to-Reel Tape Transport (Cols 0..134) ---
+    // --- 1. Interactive Running Pixel-Art Reel-to-Reel Tape Transport ---
     const int reelY = 20;
     const int leftReelX  = 30;
     const int rightReelX = 104;
@@ -1265,8 +1579,6 @@ void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::
     auto drawPixelReel = [&] (int cx, int cy, float angleOffset)
     {
         const float a = reelAngle + angleOffset;
-
-        // Outer metallic flange ring + dark magnetic tape spool
         for (int dy = -outerR; dy <= outerR; ++dy)
         {
             for (int dx = -outerR; dx <= outerR; ++dx)
@@ -1276,44 +1588,32 @@ void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::
                     continue;
 
                 if (d2 >= (outerR - 1) * (outerR - 1))
-                {
-                    setPixel (cx + dx, cy + dy, vbloom::kScreenText.withAlpha (0.85f));
-                }
+                    setPixel (cx + dx, cy + dy, isDraggingReel ? vbloom::kSunlitGold : vbloom::kScreenText.withAlpha (0.85f));
                 else if (d2 <= hubR * hubR)
-                {
                     setPixel (cx + dx, cy + dy, (d2 <= 2) ? vbloom::kSunlitGold : vbloom::kScreenFrame);
-                }
-                else if (d2 <= tapeSpoolR * tapeSpoolR)
-                {
-                    // Tape pack rings
-                    if ((d2 % 7) == 0)
-                        setPixel (cx + dx, cy + dy, vbloom::kScreenFrame.withAlpha (0.55f));
-                }
+                else if (d2 <= tapeSpoolR * tapeSpoolR && (d2 % 7) == 0)
+                    setPixel (cx + dx, cy + dy, vbloom::kScreenFrame.withAlpha (0.55f));
             }
         }
 
-        // 3 rotating NAB reel spokes
         for (int s = 0; s < 3; ++s)
         {
             const float sa = a + static_cast<float> (s) * (juce::MathConstants<float>::twoPi / 3.0f);
             const float sinA = std::sin (sa);
             const float cosA = -std::cos (sa);
-            const juce::Colour spokeCol = scratchActiveVisual ? vbloom::kSunlitGold : vbloom::kScreenText;
+            const juce::Colour spokeCol = (scratchActiveVisual || isDraggingReel) ? vbloom::kSunlitGold : vbloom::kScreenText;
 
             for (int step = hubR + 1; step <= outerR - 2; ++step)
-            {
-                const int px = cx + juce::roundToInt (sinA * static_cast<float> (step));
-                const int py = cy + juce::roundToInt (cosA * static_cast<float> (step));
-                setPixel (px, py, spokeCol);
-            }
+                setPixel (cx + juce::roundToInt (sinA * static_cast<float> (step)),
+                          cy + juce::roundToInt (cosA * static_cast<float> (step)),
+                          spokeCol);
         }
     };
 
     drawPixelReel (leftReelX,  reelY, 0.0f);
     drawPixelReel (rightReelX, reelY, 0.55f);
 
-    // Pinch rollers & tape head guides below the reels
-    const int headRow = 43;
+    const int headRow = 42;
     const int leftGuideCol = 18;
     const int rightGuideCol = 116;
     const int headCenterCol = 67;
@@ -1328,14 +1628,12 @@ void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::
     drawRoller (leftGuideCol, headRow);
     drawRoller (rightGuideCol, headRow);
 
-    // Center magnetic record/play head block
     for (int c = headCenterCol - 4; c <= headCenterCol + 4; ++c)
     {
         setPixel (c, headRow + 2, vbloom::kScreenText);
         setPixel (c, headRow + 3, vbloom::kScreenFrame);
     }
 
-    // Diagonal tape paths from reels down to guides
     for (int i = 0; i <= 14; ++i)
     {
         const float t = static_cast<float> (i) / 14.0f;
@@ -1347,24 +1645,22 @@ void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::
                   vbloom::kScreenMuted);
     }
 
-    // Horizontal tape ribbon carrying the blocky #7E9CD8 live stereo waveform trace
+    // Horizontal tape ribbon with blocky #7E9CD8 live waveform
     const float driftVal = static_cast<float> (driftSlider.getValue());
     const int sagDropRows = juce::roundToInt (smoothedSagVisual * 4.0f);
     const int driftRowOff = juce::roundToInt (smoothedDriftY * driftVal * 2.5f);
     const int ribbonBaseRow = headRow - 2 + sagDropRows + driftRowOff;
     const int waveSpanCols = rightGuideCol - leftGuideCol;
 
-    // Subtle unlit tape baseline
     for (int c = leftGuideCol; c <= rightGuideCol; c += 2)
         setPixel (c, ribbonBaseRow, vbloom::kScreenFrame.withAlpha (0.45f));
 
-    // Stepped #7E9CD8 waveform trace across the horizontal tape ribbon
     int prevRow = ribbonBaseRow;
     for (int i = 0; i <= waveSpanCols; ++i)
     {
         const uint32_t sampleIdx = static_cast<uint32_t> ((i * static_cast<int> (kScopePoints - 1)) / std::max (1, waveSpanCols));
         const float sample = std::clamp (scopeSamples[sampleIdx], -1.0f, 1.0f);
-        const int r = std::clamp (ribbonBaseRow - juce::roundToInt (sample * 8.5f), 28, rows - 3);
+        const int r = std::clamp (ribbonBaseRow - juce::roundToInt (sample * 8.0f), 27, rows - 3);
         const int c = leftGuideCol + i;
 
         const int rMin = std::min (prevRow, r);
@@ -1374,7 +1670,6 @@ void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::
         prevRow = r;
     }
 
-    // FREEZE Sync: shimmering #98BB6C pixelated tape-loop bar across the head path
     const bool freezeOn = cloudFreezeButton.getToggleState();
     if (freezeOn)
     {
@@ -1386,7 +1681,6 @@ void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::
     }
     else
     {
-        // Active Cloud granular head sparks dancing along the tape ribbon
         const float cloudMix = static_cast<float> (cloudSlider.getValue());
         if (cloudMix > 0.02f)
         {
@@ -1401,20 +1695,19 @@ void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::
         }
     }
 
-    // SCRATCH Sync: quick matte #E6C384 gold spark flash at the magnetic head
-    if (scratchFlashAlpha > 0.05f)
+    if (scratchFlashAlpha > 0.05f || isDraggingReel)
     {
-        const juce::Colour spark = vbloom::kSunlitGold.withAlpha (scratchFlashAlpha);
+        const juce::Colour spark = vbloom::kSunlitGold.withAlpha (isDraggingReel ? 0.95f : scratchFlashAlpha);
         setPixel (headCenterCol, headRow, spark);
         setPixel (headCenterCol - 2, headRow - 1, spark);
         setPixel (headCenterCol + 2, headRow - 1, spark);
         setPixel (headCenterCol, headRow - 2, spark);
     }
 
-    // --- 2. Weiss-Style Right Telemetry Column ---
+    // --- 2. Right Telemetry Column ---
     const int telX   = gx0 + (dividerCol + 4) * kPitch;
     const int telW   = area.getRight() - telX - 8;
-    const int telTop = area.getY() + 9;
+    const int telTop = area.getY() + 8;
 
     auto drawPixelMeter = [&] (int startCol, int row, int numSegments, float normValue, juce::Colour fillCol, bool goldPeak, bool forceGoldFlicker)
     {
@@ -1448,11 +1741,10 @@ void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::
         }
     };
 
-    auto lcdFont = sunlitLnf.makeMonoFont (9.5f, true);
-    lcdFont.setExtraKerningFactor (0.05f);
+    auto lcdFont = sunlitLnf.makeMonoFont (9.2f, true);
+    lcdFont.setExtraKerningFactor (0.04f);
     g.setFont (lcdFont);
 
-    // Preset Header
     SunlitParchmentLookAndFeel::drawPixelCursor (g, telX, telTop + 2, vbloom::kSunlitGold);
     const int presetIdx = audioProcessor.getCurrentProgram();
     const juce::String pNum = "P" + juce::String (presetIdx + 1).paddedLeft ('0', 2);
@@ -1460,87 +1752,101 @@ void SagCloudAudioProcessorEditor::drawTapeMachineLcd (juce::Graphics& g, juce::
     g.setColour (vbloom::kSunlitGold);
     g.drawText (pNum + " // " + pName, telX + 10, telTop, telW - 10, 14, juce::Justification::centredLeft);
 
-    // SAG dB Bar (#98BB6C)
     const float sagDb = -smoothedSagVisual * 12.0f;
     g.setColour (vbloom::kSpringGreen);
     g.drawText ("SAG", telX, telTop + 20, 42, 12, juce::Justification::centredLeft);
     g.setColour (vbloom::kScreenText);
     g.drawText (juce::String (sagDb, 1) + " dB", telX + 42, telTop + 20, telW - 42, 12, juce::Justification::centredRight);
-    drawPixelMeter (dividerCol + 4, 13, 35, smoothedSagVisual, vbloom::kSpringGreen, true, false);
+    drawPixelMeter (dividerCol + 4, 13, 46, smoothedSagVisual, vbloom::kSpringGreen, true, false);
 
-    // MIX % Bar (#7E9CD8)
     const float mixNorm = static_cast<float> (mixSlider.getValue());
     g.setColour (vbloom::kCrystalBlue);
-    g.drawText ("MIX", telX, telTop + 52, 42, 12, juce::Justification::centredLeft);
+    g.drawText ("MIX", telX, telTop + 51, 42, 12, juce::Justification::centredLeft);
     g.setColour (vbloom::kScreenText);
-    g.drawText (juce::String (juce::roundToInt (mixNorm * 100.0f)) + "%", telX + 42, telTop + 52, telW - 42, 12, juce::Justification::centredRight);
-    drawPixelMeter (dividerCol + 4, 24, 35, mixNorm, vbloom::kCrystalBlue, false, false);
+    g.drawText (juce::String (juce::roundToInt (mixNorm * 100.0f)) + "%", telX + 42, telTop + 51, telW - 42, 12, juce::Justification::centredRight);
+    drawPixelMeter (dividerCol + 4, 24, 46, mixNorm, vbloom::kCrystalBlue, false, false);
 
-    // OUT Peak Bar (flickers #E6C384 when -0.5 dBFS safety limiter engages)
     const float outDb = (smoothedOutPeak > 0.0001f) ? (20.0f * std::log10 (smoothedOutPeak)) : -60.0f;
     const float outNorm = std::clamp ((outDb + 48.0f) / 48.0f, 0.0f, 1.0f);
     const bool limLit = (limiterFlashAlpha > 0.15f);
     g.setColour (limLit ? vbloom::kSunlitGold : vbloom::kScreenText);
-    g.drawText (limLit ? "LIM!" : "OUT", telX, telTop + 84, 42, 12, juce::Justification::centredLeft);
-    g.drawText ((outDb <= -59.0f ? "-INF" : (juce::String (outDb, 1) + " dB")), telX + 42, telTop + 84, telW - 42, 12, juce::Justification::centredRight);
-    drawPixelMeter (dividerCol + 4, 35, 35, outNorm, vbloom::kSpringGreen, true, limLit);
+    g.drawText (limLit ? "LIM!" : "OUT", telX, telTop + 82, 42, 12, juce::Justification::centredLeft);
+    g.drawText ((outDb <= -59.0f ? "-INF" : (juce::String (outDb, 1) + " dB")), telX + 42, telTop + 82, telW - 42, 12, juce::Justification::centredRight);
+    drawPixelMeter (dividerCol + 4, 34, 46, outNorm, vbloom::kSpringGreen, true, limLit);
 
-    // Bottom Transport Readout
-    g.setFont (sunlitLnf.makeMonoFont (8.5f, true));
+    g.setFont (sunlitLnf.makeMonoFont (8.2f, true));
     g.setColour (vbloom::kScreenMuted);
     const juce::String motorStr = reelBrakeButton.getToggleState()
         ? "BRAKE"
-        : (scratchActiveVisual ? "SCRUB" : (juce::String (currentGlideRatio, 2) + "X"));
+        : ((scratchActiveVisual || isDraggingReel) ? "SCRUB" : (juce::String (currentGlideRatio, 2) + "X"));
     g.drawText ("MTR:" + motorStr
-                + "  BUF:" + (freezeOn ? "FRZ" : "1.0S")
-                + "  PWR:" + sagPowerBox.getText().substring (0, 4),
-                telX, telTop + 124, telW, 12, juce::Justification::centredLeft);
+                + "  LAT:" + (latencyModeBtn.getToggleState() ? "120MS" : "0MS")
+                + "  MIDI:" + (cloudMidiLockButton.getToggleState() ? "LOCK" : "OFF"),
+                telX, telTop + 122, telW, 12, juce::Justification::centredLeft);
 
     g.restoreState();
 }
 
-void SagCloudAudioProcessorEditor::drawDrawerBay (juce::Graphics& g) const
+void VoltageBloomContent::drawDrawerBay (juce::Graphics& g) const
 {
-    if (activeDrawer == ActiveDrawer::None)
-        return;
-
     SunlitParchmentLookAndFeel::drawSteppedWindow (g, drawerArea, vbloom::kParchment,
                                                    vbloom::kBorderDark, vbloom::kBevelLight, vbloom::kInkPrimary);
+
+    if (activeDrawer == ActiveDrawer::None)
+    {
+        auto font = sunlitLnf.makeMonoFont (9.5f, true);
+        font.setExtraKerningFactor (0.08f);
+        g.setFont (font);
+        g.setColour (vbloom::kInkMuted);
+        g.drawText ("CALIBRATION BAY STANDBY // CLICK ANY [+] MODULE BUTTON TO EXPAND",
+                    drawerArea, juce::Justification::centred);
+        return;
+    }
 
     juce::String title;
     switch (activeDrawer)
     {
-        case ActiveDrawer::Sag:      title = "BAY 01 // SAG & POWER RAIL";            break;
-        case ActiveDrawer::Cloud:    title = "BAY 02 // CLOUD ENGINE & MICRO-LOOP";   break;
-        case ActiveDrawer::Drift:    title = "BAY 03 // DRIFT WOW & DIM BBD";         break;
-        case ActiveDrawer::Murk:     title = "BAY 04 // MURK BIAS, WEAR & LPF";       break;
-        case ActiveDrawer::Feedback: title = "BAY 05 // FEEDBACK DELAY & HAZE";       break;
-        case ActiveDrawer::HalfTime: title = "BAY 06 // VARISPEED, BRAKE & SCRATCH";  break;
+        case ActiveDrawer::Sag:      title = "BAY 01 // SAG, POWER RAIL & LR4 CROSS-BAND STARVE"; break;
+        case ActiveDrawer::Cloud:    title = "BAY 02 // SYMPATHETIC CLOUD, MIDI LOCK & VINTAGE 10";break;
+        case ActiveDrawer::Drift:    title = "BAY 03 // DRIFT WOW, FLUTTER & DIM BBD";            break;
+        case ActiveDrawer::Murk:     title = "BAY 04 // MURK TAPE BIAS, WEAR & RESONANT LPF";     break;
+        case ActiveDrawer::Feedback: title = "BAY 05 // FEEDBACK HAZE & MAGNETIC PRINT-THROUGH";  break;
+        case ActiveDrawer::HalfTime: title = "BAY 06 // VARISPEED, REEL BRAKE & VINYL SCRATCH";   break;
         case ActiveDrawer::None:     break;
     }
 
-    SunlitParchmentLookAndFeel::drawPixelCursor (g, drawerArea.getX() + 10, drawerArea.getY() + 7, vbloom::kInkPrimary);
+    SunlitParchmentLookAndFeel::drawPixelCursor (g, drawerArea.getX() + 10, drawerArea.getY() + 6, vbloom::kInkPrimary);
 
-    auto font = sunlitLnf.makeMonoFont (9.0f, true);
-    font.setExtraKerningFactor (0.08f);
+    auto font = sunlitLnf.makeMonoFont (8.8f, true);
+    font.setExtraKerningFactor (0.06f);
     g.setFont (font);
     g.setColour (vbloom::kInkPrimary);
-    g.drawText (title, drawerArea.getX() + 20, drawerArea.getY() + 5, 420, 14, juce::Justification::centredLeft);
+    g.drawText (title, drawerArea.getX() + 20, drawerArea.getY() + 4, 520, 14, juce::Justification::centredLeft);
 
-    if (isTwoRowDrawer())
+    if (activeDrawer != ActiveDrawer::Drift)
     {
-        const int midY = snap2 (drawerArea.getY() + 92);
-        g.setColour (vbloom::kBorderMid.withAlpha (0.55f));
+        const int midY = snap2 (drawerArea.getY() + 86);
+        g.setColour (vbloom::kBorderMid.withAlpha (0.45f));
         g.fillRect (drawerArea.getX() + 12, midY, drawerArea.getWidth() - 24, kPx);
+    }
+
+    // Subtle helper note inside Feedback bay for Print-Through lookahead status
+    if (activeDrawer == ActiveDrawer::Feedback)
+    {
+        g.setFont (sunlitLnf.makeMonoFont (8.2f, true));
+        g.setColour (vbloom::kInkMuted);
+        const juce::String modeTxt = latencyModeBtn.getToggleState()
+            ? "PRINT-THROUGH ACTIVE (MIX 120MS LOOKAHEAD)"
+            : "SWITCH HEADER [TRK] -> [MIX] FOR 120MS PRE-ECHO";
+        g.drawText (modeTxt, drawerArea.getX() + 18, drawerArea.getBottom() - 20, 340, 12, juce::Justification::centredLeft);
     }
 }
 
-void SagCloudAudioProcessorEditor::drawInspectorPanel (juce::Graphics& g) const
+void VoltageBloomContent::drawInspectorPanel (juce::Graphics& g) const
 {
     if (! inspectorOpen)
         return;
 
-    // Dark recessed JRPG Inspector panel (#181820) with double-line stepped #DCD7BA / #54546D border
     SunlitParchmentLookAndFeel::drawSteppedWindow (g, inspectorArea,
                                                    vbloom::kScreenWell, vbloom::kScreenFrame,
                                                    vbloom::kScreenText, vbloom::kSunlitGold);
@@ -1550,8 +1856,8 @@ void SagCloudAudioProcessorEditor::drawInspectorPanel (juce::Graphics& g) const
     int y = inspectorArea.getY() + 12;
 
     auto headFont = sunlitLnf.makeMonoFont (10.0f, true);
-    auto bodyFont = sunlitLnf.makeMonoFont (9.0f, false);
-    auto subFont  = sunlitLnf.makeMonoFont (8.5f, true);
+    auto bodyFont = sunlitLnf.makeMonoFont (8.8f, false);
+    auto subFont  = sunlitLnf.makeMonoFont (8.2f, true);
 
     auto it = (selectedInspectedComp != nullptr) ? inspectorMap.find (selectedInspectedComp) : inspectorMap.end();
 
@@ -1559,7 +1865,6 @@ void SagCloudAudioProcessorEditor::drawInspectorPanel (juce::Graphics& g) const
     {
         const auto& info = it->second;
 
-        // 1. ▸ Control Name + Japanese sub-label + live current value
         SunlitParchmentLookAndFeel::drawPixelCursor (g, x, y + 2, vbloom::kSunlitGold);
         g.setFont (headFont);
         g.setColour (vbloom::kSunlitGold);
@@ -1578,12 +1883,10 @@ void SagCloudAudioProcessorEditor::drawInspectorPanel (juce::Graphics& g) const
         }
         y += 20;
 
-        // Divider
         g.setColour (vbloom::kScreenFrame);
         g.fillRect (x, y, w, kPx);
         y += 10;
 
-        // 2. Concise 2-3 line DSP explanation
         g.setFont (subFont);
         g.setColour (vbloom::kCrystalBlue);
         g.drawText ("DSP FUNCTION", x, y, w, 12, juce::Justification::centredLeft);
@@ -1591,10 +1894,9 @@ void SagCloudAudioProcessorEditor::drawInspectorPanel (juce::Graphics& g) const
 
         g.setFont (bodyFont);
         g.setColour (vbloom::kScreenText);
-        g.drawFittedText (info.description, x, y, w, 64, juce::Justification::topLeft, 5, 1.0f);
-        y += 70;
+        g.drawFittedText (info.description, x, y, w, 72, juce::Justification::topLeft, 6, 1.0f);
+        y += 78;
 
-        // 3. Musical / Ableton Automation Tip
         g.setFont (subFont);
         g.setColour (vbloom::kSunlitGold);
         g.drawText ("STUDIO / ABLETON TIP", x, y, w, 12, juce::Justification::centredLeft);
@@ -1602,10 +1904,9 @@ void SagCloudAudioProcessorEditor::drawInspectorPanel (juce::Graphics& g) const
 
         g.setFont (bodyFont);
         g.setColour (vbloom::kScreenText.withAlpha (0.90f));
-        g.drawFittedText (info.tip, x, y, w, 64, juce::Justification::topLeft, 5, 1.0f);
-        y += 76;
+        g.drawFittedText (info.tip, x, y, w, 72, juce::Justification::topLeft, 6, 1.0f);
+        y += 82;
 
-        // 4. Compact Stepped Signal-Flow Readout highlighting active stage
         g.setColour (vbloom::kScreenFrame);
         g.fillRect (x, y, w, kPx);
         y += 10;
@@ -1626,9 +1927,11 @@ void SagCloudAudioProcessorEditor::drawInspectorPanel (juce::Graphics& g) const
 
             g.setColour (active ? vbloom::kSpringGreen : vbloom::kScreenFrame.withAlpha (0.5f));
             g.fillRect (bx, by, 44, 16);
-            g.setColour (active ? vbloom::kScreenWell : vbloom::kScreenWell);
             if (! active)
+            {
+                g.setColour (vbloom::kScreenWell);
                 g.fillRect (bx + 2, by + 2, 40, 12);
+            }
 
             g.setFont (sunlitLnf.makeMonoFont (8.0f, true));
             g.setColour (active ? vbloom::kScreenWell : vbloom::kScreenMuted);
@@ -1637,7 +1940,6 @@ void SagCloudAudioProcessorEditor::drawInspectorPanel (juce::Graphics& g) const
     }
     else
     {
-        // Default Idle State: VB-01 Overview + 3 Quick Starting Recipes
         SunlitParchmentLookAndFeel::drawPixelCursor (g, x, y + 2, vbloom::kSunlitGold);
         g.setFont (headFont);
         g.setColour (vbloom::kSunlitGold);
@@ -1646,9 +1948,9 @@ void SagCloudAudioProcessorEditor::drawInspectorPanel (juce::Graphics& g) const
 
         g.setFont (bodyFont);
         g.setColour (vbloom::kScreenText);
-        g.drawFittedText ("Click or drag any dial, button, or [+] bay to inspect its DSP behavior and Ableton tips.",
-                          x, y, w, 46, juce::Justification::topLeft, 4, 1.0f);
-        y += 54;
+        g.drawFittedText ("Click any label, dial, or [+] bay to inspect. Drag LCD reels to scratch; click tape ribbon to FREEZE.",
+                          x, y, w, 52, juce::Justification::topLeft, 4, 1.0f);
+        y += 58;
 
         g.setColour (vbloom::kScreenFrame);
         g.fillRect (x, y, w, kPx);
@@ -1662,74 +1964,70 @@ void SagCloudAudioProcessorEditor::drawInspectorPanel (juce::Graphics& g) const
             y += 14;
             g.setFont (bodyFont);
             g.setColour (vbloom::kScreenText.withAlpha (0.88f));
-            g.drawFittedText (body, x, y, w, 42, juce::Justification::topLeft, 3, 1.0f);
-            y += 48;
+            g.drawFittedText (body, x, y, w, 46, juce::Justification::topLeft, 3, 1.0f);
+            y += 52;
         };
 
-        drawRecipe ("1. DYING 4-TRACK GUITAR",
-                    "SAG 65% (BATTERY), DRF 45% (DIM I), MRK 58% (BIAS 65%, WEAR 25%).");
-        drawRecipe ("2. AMBER GRANULAR CLOUD",
-                    "CLD 75% (OCT+5TH, SCATTER 60%, SKIP 30%, VINTAGE 10), FBK 45% (HPF 260).");
-        drawRecipe ("3. ON-COMMAND TAPE BRAKE",
-                    "Open HALF-TIME [+], set MASS 70%, automate BRAKE on bar 4 drops.");
+        drawRecipe ("1. COUPLED RAIL SAG",
+                    "SAG 70%, SPLIT 180Hz, STARVE 80%: kicks sag upper chords & bloom Murk.");
+        drawRecipe ("2. SYMPATHETIC CHORD",
+                    "CLOUD -> RESONATE + MIDI LOCK: hold MIDI chords while drums play.");
+        drawRecipe ("3. PRINT-THROUGH GHOST",
+                    "Header [MIX 120ms], FBK [+] -> PRE-BLEED 65%, PRE-TIME 85ms.");
     }
 
-    // Bottom Inspector footer
-    g.setFont (sunlitLnf.makeMonoFont (8.0f, true));
+    g.setFont (sunlitLnf.makeMonoFont (7.8f, true));
     g.setColour (vbloom::kScreenMuted);
-    g.drawText ("CLICK ANY CONTROL TO INSPECT", x, inspectorArea.getBottom() - 20, w, 12, juce::Justification::centred);
+    g.drawText ("SHIFT+DRAG: FINE  |  CMD+Z: UNDO", x, inspectorArea.getBottom() - 20, w, 12, juce::Justification::centred);
 }
 
-void SagCloudAudioProcessorEditor::paint (juce::Graphics& g)
+void VoltageBloomContent::paint (juce::Graphics& g)
 {
     g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
 
-    // 1. Sunlit Japanese Parchment & Cream Dominant Faceplate (#E8E1C8) + cached paper/anodized grain (~2.5%)
+    // 1. Sunlit Cream Faceplate (#E8E1C8) + cached paper/anodized grain (~2.5%)
     g.fillAll (vbloom::kSunlitCream);
-
     if (paperGrainImage.isValid())
     {
         g.setTiledImageFill (paperGrainImage, 0, 0, 0.025f);
         g.fillAll();
     }
 
-    // Outer stepped hardware frame
     g.setColour (vbloom::kInkPrimary);
     g.drawRect (getLocalBounds(), kPx);
     g.setColour (vbloom::kBevelLight);
     g.drawLine (2.0f, 3.0f, static_cast<float> (getWidth() - 2), 3.0f, 2.0f);
 
-    // 2. Top Header Strip (within base 720px rack)
+    // 2. Top Header Strip
     SunlitParchmentLookAndFeel::drawSteppedWindow (g, { 10, 6, kBaseWidth - 20, 34 },
                                                    vbloom::kParchment, vbloom::kBorderDark,
                                                    vbloom::kBevelLight, vbloom::kInkPrimary);
 
-    // Left Badge: Sunlit gold status lamp + VOLTAGE BLOOM + VB-01 // TOKYO-SPEC
     g.setColour (vbloom::kInkPrimary);
-    g.fillRect (19, 13, 8, 20);
+    g.fillRect (18, 13, 8, 20);
     g.setColour (vbloom::kSunlitGold);
-    g.fillRect (21, 15, 4, 16);
+    g.fillRect (20, 15, 4, 16);
 
-    auto titleFont = sunlitLnf.makeMonoFont (11.5f, true);
-    titleFont.setExtraKerningFactor (0.08f);
+    auto titleFont = sunlitLnf.makeMonoFont (10.8f, true);
+    titleFont.setExtraKerningFactor (0.05f);
     g.setFont (titleFont);
     g.setColour (vbloom::kInkPrimary);
-    g.drawText ("VOLTAGE BLOOM", 32, 9, 152, 15, juce::Justification::centredLeft);
+    g.drawText ("VOLTAGE BLOOM", 30, 9, 126, 15, juce::Justification::centredLeft);
 
-    auto subFont = sunlitLnf.makeMonoFont (7.5f, true);
-    subFont.setExtraKerningFactor (0.08f);
+    auto subFont = sunlitLnf.makeMonoFont (7.2f, true);
+    subFont.setExtraKerningFactor (0.06f);
     g.setFont (subFont);
     g.setColour (vbloom::kInkMuted);
-    g.drawText ("VB-01 // TOKYO-SPEC", 32, 24, 152, 12, juce::Justification::centredLeft);
+    g.drawText ("VB-01 // TOKYO-SPEC", 30, 24, 126, 12, juce::Justification::centredLeft);
 
-    // 3. Recessed Bitmap Tape Machine LCD
+    // 3. Recessed Interactive Bitmap Tape Machine LCD
     drawTapeMachineLcd (g, lcdArea);
 
-    // 4. Main Command Deck Window (Warm Parchment #F2ECDA)
+    // 4. Main Command Deck Window
     SunlitParchmentLookAndFeel::drawSteppedWindow (g, deckArea, vbloom::kParchment,
                                                    vbloom::kBorderDark, vbloom::kBevelLight, vbloom::kInkPrimary);
 
-    const int rowDividerY = snap2 (deckArea.getY() + 126);
+    const int rowDividerY = snap2 (deckArea.getY() + 124);
     g.setColour (vbloom::kBorderMid.withAlpha (0.55f));
     g.fillRect (deckArea.getX() + 12, rowDividerY, deckArea.getWidth() - 24, kPx);
 
@@ -1741,9 +2039,56 @@ void SagCloudAudioProcessorEditor::paint (juce::Graphics& g)
         g.fillRect (vx, deckArea.getY() + 10, kPx, rowDividerY - deckArea.getY() - 16);
     }
 
-    // 5. Expandable Calibration Bay (when open)
+    // Glanceable 4x4 pixel status LEDs right beside each [ + ] drawer button
+    auto drawModuleLed = [&] (const juce::TextButton& btn, ActiveDrawer d)
+    {
+        const int lx = snap2 (btn.getRight() + 6);
+        const int ly = snap2 (btn.getBounds().getCentreY() - 3);
+        g.setColour (vbloom::kInkPrimary);
+        g.fillRect (lx - 1, ly - 1, 6, 6);
+        g.setColour (getModuleLedColour (d));
+        g.fillRect (lx, ly, 4, 4);
+    };
+
+    drawModuleLed (sagDrawerBtn,      ActiveDrawer::Sag);
+    drawModuleLed (cloudDrawerBtn,    ActiveDrawer::Cloud);
+    drawModuleLed (driftDrawerBtn,    ActiveDrawer::Drift);
+    drawModuleLed (murkDrawerBtn,     ActiveDrawer::Murk);
+    drawModuleLed (feedbackDrawerBtn, ActiveDrawer::Feedback);
+    drawModuleLed (halfTimeDrawerBtn, ActiveDrawer::HalfTime);
+
+    // 5. Fixed-Height Accordion Calibration Bay
     drawDrawerBay (g);
 
-    // 6. Expandable Right-Side Dynamic Inspector Panel (when [ ? INFO ] is active)
+    // 6. Expandable Right-Side Dynamic Inspector Panel
     drawInspectorPanel (g);
+}
+
+//==============================================================================
+// SagCloudAudioProcessorEditor (Stepped Integer Zoom Wrapper)
+//==============================================================================
+SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcessor& p)
+    : AudioProcessorEditor (&p),
+      content (p, [this] { applyZoomAndSize(); })
+{
+    setResizable (false, false);
+    addAndMakeVisible (content);
+    applyZoomAndSize();
+}
+
+void SagCloudAudioProcessorEditor::applyZoomAndSize()
+{
+    const float z = content.getZoomFactor();
+    const int lw = content.getLogicalWidth();
+    const int lh = content.getLogicalHeight();
+
+    content.setBounds (0, 0, lw, lh);
+    content.setTransform (juce::AffineTransform::scale (z));
+    setSize (juce::roundToInt (static_cast<float> (lw) * z),
+             juce::roundToInt (static_cast<float> (lh) * z));
+}
+
+void SagCloudAudioProcessorEditor::resized()
+{
+    content.setBounds (0, 0, content.getLogicalWidth(), content.getLogicalHeight());
 }

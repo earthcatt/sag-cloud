@@ -12,6 +12,7 @@ struct ScopeTelemetry
     static constexpr int kNumGrains = 6;
 
     std::atomic<float> sagLevel { 0.0f };
+    std::atomic<float> railStarve { 0.0f };
     std::atomic<float> driftX { 0.0f };
     std::atomic<float> driftY { 0.0f };
     std::atomic<float> glideRatio { 1.0f };

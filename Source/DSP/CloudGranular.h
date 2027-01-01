@@ -9,28 +9,19 @@
 namespace sagcloud
 {
 
-// Cloud (Tonal Granular Halo + Reverse Swells + Tuned Comb Resonator + Vintage 10-bit Mode):
-// - Engine Mode: CLOUD (0), REVERSE (1), RESONATE (2)
-// - Tone / Bit-Depth: CLEAN 24 (0) vs VINTAGE 10 (1, subtle H910-style 10-bit quantization/aliasing)
+// Cloud (MIDI-Locked Sympathetic Cloud + Thiran Allpass Comb Resonator + Reverse + Vintage 10-bit):
+// - Lock-free 6-voice MIDI note pool updated sample-accurately from MidiBuffer in processBlock()
+// - MIDI Lock in RESONATE mode: tunes up to 6 damped feedback comb filters (D = fs / f_midi)
+//   using Thiran 1st-order allpass fractional interpolation for click-free sympathetic chord ringing
+// - MIDI Lock in CLOUD mode: maps active MIDI notes relative to C3 (r = 2^((note - 60)/12))
 class CloudGranular
 {
 public:
     static constexpr int kNumGrains = 6;
+    static constexpr int kMaxVoices = 6;
 
-    enum IntervalMode
-    {
-        kUnison = 0,
-        kOctaves = 1,
-        kFifth = 2,
-        kOctPlusFifth = 3
-    };
-
-    enum EngineMode
-    {
-        kCloud = 0,
-        kReverse = 1,
-        kResonate = 2
-    };
+    enum IntervalMode { kUnison = 0, kOctaves = 1, kFifth = 2, kOctPlusFifth = 3 };
+    enum EngineMode   { kCloud = 0, kReverse = 1, kResonate = 2 };
 
     void prepare (double newSampleRate)
     {
@@ -46,14 +37,18 @@ public:
         bufL.assign (static_cast<size_t> (bufferSize), 0.0f);
         bufR.assign (static_cast<size_t> (bufferSize), 0.0f);
 
-        // Pre-allocate 4 tuned comb-filter resonator lines (C2/G2/C3/E3 warm chordal body)
-        static constexpr float kResFreqs[4] = { 130.81f, 196.00f, 261.63f, 329.63f };
-        for (int c = 0; c < 4; ++c)
+        // Pre-allocate 6 comb delay lines large enough for MIDI note 24 (~32.7 Hz)
+        const int maxCombMin = static_cast<int> (std::ceil (sampleRate / 28.0)) + 32;
+        combBufSize = 1;
+        while (combBufSize < maxCombMin)
+            combBufSize <<= 1;
+        combBufMask = combBufSize - 1;
+
+        for (int c = 0; c < kMaxVoices; ++c)
         {
-            const int len = std::max (32, static_cast<int> (std::round (sampleRate / static_cast<double> (kResFreqs[c]))));
-            combL[static_cast<size_t> (c)].assign (static_cast<size_t> (len), 0.0f);
-            combR[static_cast<size_t> (c)].assign (static_cast<size_t> (len), 0.0f);
-            combPos[static_cast<size_t> (c)] = 0;
+            combL[static_cast<size_t> (c)].assign (static_cast<size_t> (combBufSize), 0.0f);
+            combR[static_cast<size_t> (c)].assign (static_cast<size_t> (combBufSize), 0.0f);
+            combWrite[static_cast<size_t> (c)] = 0;
         }
 
         reset();
@@ -63,15 +58,18 @@ public:
     {
         std::fill (bufL.begin(), bufL.end(), 0.0f);
         std::fill (bufR.begin(), bufR.end(), 0.0f);
-        for (int c = 0; c < 4; ++c)
+        for (int c = 0; c < kMaxVoices; ++c)
         {
-            std::fill (combL[static_cast<size_t> (c)].begin(), combL[static_cast<size_t> (c)].end(), 0.0f);
-            std::fill (combR[static_cast<size_t> (c)].begin(), combR[static_cast<size_t> (c)].end(), 0.0f);
-            combPos[static_cast<size_t> (c)] = 0;
-            combLpL[static_cast<size_t> (c)] = 0.0f;
-            combLpR[static_cast<size_t> (c)] = 0.0f;
+            const size_t ci = static_cast<size_t> (c);
+            std::fill (combL[ci].begin(), combL[ci].end(), 0.0f);
+            std::fill (combR[ci].begin(), combR[ci].end(), 0.0f);
+            combWrite[ci] = 0;
+            combLpL[ci] = combLpR[ci] = 0.0f;
+            thiranX1L[ci] = thiranY1L[ci] = 0.0f;
+            thiranX1R[ci] = thiranY1R[ci] = 0.0f;
         }
 
+        clearMidiNotes();
         writePos = 0;
         rngState = 0x5A9C10D3u;
         lastIntervalMode = kOctPlusFifth;
@@ -80,10 +78,51 @@ public:
 
         for (int i = 0; i < kNumGrains; ++i)
         {
-            spawnGrain (grains[static_cast<size_t> (i)], i, 260.0f, kOctPlusFifth, 0.65f, 0.0f, 0.0f);
+            spawnGrain (grains[static_cast<size_t> (i)], i, 260.0f, kOctPlusFifth, 0.65f, 0.0f, 0.0f, false);
             grains[static_cast<size_t> (i)].currentRate = grains[static_cast<size_t> (i)].targetRate;
             grains[static_cast<size_t> (i)].phase = static_cast<float> (i) / static_cast<float> (kNumGrains);
         }
+    }
+
+    // Lock-free 6-voice MIDI note pool (called sample-accurately on audio thread)
+    void noteOn (int midiNote) noexcept
+    {
+        const int note = std::clamp (midiNote, 24, 108);
+        for (int i = 0; i < numActiveNotes; ++i)
+            if (activeNotes[static_cast<size_t> (i)] == note)
+                return;
+
+        if (numActiveNotes < kMaxVoices)
+        {
+            activeNotes[static_cast<size_t> (numActiveNotes++)] = note;
+        }
+        else
+        {
+            // Voice steal oldest note (FIFO shift)
+            for (int i = 1; i < kMaxVoices; ++i)
+                activeNotes[static_cast<size_t> (i - 1)] = activeNotes[static_cast<size_t> (i)];
+            activeNotes[kMaxVoices - 1] = note;
+        }
+    }
+
+    void noteOff (int midiNote) noexcept
+    {
+        for (int i = 0; i < numActiveNotes; ++i)
+        {
+            if (activeNotes[static_cast<size_t> (i)] == midiNote)
+            {
+                for (int j = i + 1; j < numActiveNotes; ++j)
+                    activeNotes[static_cast<size_t> (j - 1)] = activeNotes[static_cast<size_t> (j)];
+                --numActiveNotes;
+                return;
+            }
+        }
+    }
+
+    void clearMidiNotes() noexcept
+    {
+        numActiveNotes = 0;
+        activeNotes.fill (60);
     }
 
     inline void processSample (float& left,
@@ -103,7 +142,8 @@ public:
                                float glideTimeMs,
                                float activeBpm,
                                int engineMode = kCloud,
-                               bool vintage10Bit = false) noexcept
+                               bool vintage10Bit = false,
+                               bool midiLockEnabled = false) noexcept
     {
         currentBpm = std::clamp (activeBpm, 40.0f, 240.0f);
 
@@ -111,22 +151,19 @@ public:
         {
             float recL = left;
             float recR = right;
-
-            // VINTAGE 10: subtle H910-style 10-bit quantization + mild sample-rate hold on pitch buffer
             if (vintage10Bit)
             {
                 vintageHoldPhase += 0.62f;
                 if (vintageHoldPhase >= 1.0f)
                 {
                     vintageHoldPhase -= 1.0f;
-                    constexpr float kLevels = 512.0f; // 10-bit signed (-512..+512)
+                    constexpr float kLevels = 512.0f;
                     vintageHoldL = std::round (recL * kLevels) / kLevels;
                     vintageHoldR = std::round (recR * kLevels) / kLevels;
                 }
                 recL = vintageHoldL;
                 recR = vintageHoldR;
             }
-
             bufL[static_cast<size_t> (writePos)] = recL;
             bufR[static_cast<size_t> (writePos)] = recR;
         }
@@ -135,7 +172,7 @@ public:
         {
             lastIntervalMode = intervalMode;
             for (int i = 0; i < kNumGrains; ++i)
-                grains[static_cast<size_t> (i)].targetRate = pickMusicalRate (intervalMode);
+                grains[static_cast<size_t> (i)].targetRate = pickRate (intervalMode, midiLockEnabled, i);
         }
 
         const float glideSec = std::clamp (glideTimeMs, 10.0f, 800.0f) * 0.001f;
@@ -155,7 +192,7 @@ public:
 
             g.phase += g.phaseInc;
             if (g.phase >= 1.0f)
-                spawnGrain (g, i, grainSizeMs, intervalMode, stereoSpread, scatter, skipChance);
+                spawnGrain (g, i, grainSizeMs, intervalMode, stereoSpread, scatter, skipChance, midiLockEnabled);
 
             if (i >= count)
             {
@@ -194,40 +231,64 @@ public:
         wetL *= norm;
         wetR *= norm;
 
-        // RESONATE mode: feed granular halo through subtle tuned 4-comb chordal resonator body
+        // RESONATE mode: Thiran 1st-order allpass interpolated comb resonator bank
+        // (Tuned to held MIDI chord when midiLockEnabled && numActiveNotes > 0, else default C-major chord)
         if (engineMode == kResonate)
         {
+            static constexpr float kDefaultFreqs[4] = { 130.81f, 196.00f, 261.63f, 329.63f };
+            const bool useMidi = (midiLockEnabled && numActiveNotes > 0);
+            const int numVoices = useMidi ? numActiveNotes : 4;
+
             float resL = 0.0f;
             float resR = 0.0f;
-            const float fb = 0.72f + smearNorm * 0.16f;
-            const float damp = 0.35f;
+            const float fb = 0.78f + smearNorm * 0.14f;
+            const float damp = 0.32f;
 
-            for (int c = 0; c < 4; ++c)
+            for (int c = 0; c < numVoices; ++c)
             {
                 const size_t ci = static_cast<size_t> (c);
-                auto& lineL = combL[ci];
-                auto& lineR = combR[ci];
-                int pos = combPos[ci];
+                const float freq = useMidi
+                    ? (440.0f * std::pow (2.0f, (static_cast<float> (activeNotes[ci]) - 69.0f) / 12.0f))
+                    : kDefaultFreqs[c];
 
-                const float dL = lineL[static_cast<size_t> (pos)];
-                const float dR = lineR[static_cast<size_t> (pos)];
+                const float exactDelay = std::clamp (static_cast<float> (sampleRate) / std::max (30.0f, freq),
+                                                     4.0f, static_cast<float> (combBufSize - 8));
+                // Thiran 1st-order allpass fractional delay (valid & stable for frac in [0.5, 1.5])
+                int intDelay = static_cast<int> (std::floor (exactDelay - 0.5f));
+                float frac = exactDelay - static_cast<float> (intDelay);
+                const float apCoeff = (1.0f - frac) / (1.0f + frac);
+
+                const int w = combWrite[ci];
+                const int rIdx = (w - intDelay) & combBufMask;
+                const float rawL = combL[ci][static_cast<size_t> (rIdx)];
+                const float rawR = combR[ci][static_cast<size_t> (rIdx)];
+
+                // Thiran allpass: y[n] = a*(x[n] - y[n-1]) + x[n-1]
+                const float dL = apCoeff * (rawL - thiranY1L[ci]) + thiranX1L[ci];
+                thiranX1L[ci] = rawL; thiranY1L[ci] = dL;
+
+                const float dR = apCoeff * (rawR - thiranY1R[ci]) + thiranX1R[ci];
+                thiranX1R[ci] = rawR; thiranY1R[ci] = dR;
 
                 combLpL[ci] = damp * combLpL[ci] + (1.0f - damp) * dL;
                 combLpR[ci] = damp * combLpR[ci] + (1.0f - damp) * dR;
 
-                lineL[static_cast<size_t> (pos)] = std::tanh (wetL * 0.35f + combLpL[ci] * fb);
-                lineR[static_cast<size_t> (pos)] = std::tanh (wetR * 0.35f + combLpR[ci] * fb);
+                const float excL = (left * 0.25f + wetL * 0.25f);
+                const float excR = (right * 0.25f + wetR * 0.25f);
+                combL[ci][static_cast<size_t> (w)] = std::tanh (excL + combLpL[ci] * fb);
+                combR[ci][static_cast<size_t> (w)] = std::tanh (excR + combLpR[ci] * fb);
 
-                if (++pos >= static_cast<int> (lineL.size()))
-                    pos = 0;
-                combPos[ci] = pos;
+                combWrite[ci] = (w + 1) & combBufMask;
 
-                resL += dL * (c % 2 == 0 ? 0.32f : 0.22f);
-                resR += dR * (c % 2 == 1 ? 0.32f : 0.22f);
+                const float panScaleL = (c % 2 == 0) ? 0.34f : 0.22f;
+                const float panScaleR = (c % 2 == 1) ? 0.34f : 0.22f;
+                resL += dL * panScaleL;
+                resR += dR * panScaleR;
             }
 
-            wetL = wetL * 0.45f + resL * 0.75f;
-            wetR = wetR * 0.45f + resR * 0.75f;
+            const float voiceNorm = 1.6f / std::sqrt (static_cast<float> (numVoices));
+            wetL = wetL * 0.35f + resL * voiceNorm;
+            wetR = wetR * 0.35f + resR * voiceNorm;
         }
 
         const float effMix = std::clamp (cloudAmount * cloudStageMix, 0.0f, 1.0f);
@@ -263,8 +324,14 @@ private:
         return static_cast<float> (rngState & 0x00FFFFFFu) / static_cast<float> (0x01000000u);
     }
 
-    float pickMusicalRate (int intervalMode) noexcept
+    float pickRate (int intervalMode, bool midiLockEnabled, int grainIndex) noexcept
     {
+        if (midiLockEnabled && numActiveNotes > 0)
+        {
+            const int note = activeNotes[static_cast<size_t> (grainIndex % numActiveNotes)];
+            return std::clamp (std::pow (2.0f, static_cast<float> (note - 60) / 12.0f), 0.25f, 4.0f);
+        }
+
         const int r = static_cast<int> (nextRand01() * 8.0f) & 7;
         constexpr float kFifthRatio = 1.4983070768766815f;
 
@@ -297,9 +364,10 @@ private:
                      int intervalMode,
                      float stereoSpread,
                      float scatter,
-                     float skipChance) noexcept
+                     float skipChance,
+                     bool midiLockEnabled) noexcept
     {
-        g.targetRate = pickMusicalRate (intervalMode);
+        g.targetRate = pickRate (intervalMode, midiLockEnabled, index);
         if (g.currentRate <= 0.01f)
             g.currentRate = g.targetRate;
 
@@ -355,18 +423,18 @@ private:
     }
 
     double sampleRate = 44100.0;
-    std::vector<float> bufL;
-    std::vector<float> bufR;
-    int bufferSize = 0;
-    int bufferMask = 0;
-    int writePos = 0;
+    std::vector<float> bufL, bufR;
+    int bufferSize = 0, bufferMask = 0, writePos = 0;
     float recordLength = 44100.0f;
 
-    std::array<std::vector<float>, 4> combL;
-    std::array<std::vector<float>, 4> combR;
-    std::array<int, 4> combPos {};
-    std::array<float, 4> combLpL {};
-    std::array<float, 4> combLpR {};
+    std::array<std::vector<float>, kMaxVoices> combL, combR;
+    int combBufSize = 0, combBufMask = 0;
+    std::array<int, kMaxVoices> combWrite {};
+    std::array<float, kMaxVoices> combLpL {}, combLpR {};
+    std::array<float, kMaxVoices> thiranX1L {}, thiranY1L {}, thiranX1R {}, thiranY1R {};
+
+    std::array<int, kMaxVoices> activeNotes {};
+    int numActiveNotes = 0;
 
     int lastIntervalMode = kOctPlusFifth;
     float currentBpm = 120.0f;

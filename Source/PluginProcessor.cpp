@@ -21,8 +21,10 @@ constexpr const char* kParamSagAttack  = "sagAttack";
 constexpr const char* kParamSagRelease = "sagRelease";
 constexpr const char* kParamSagPitch     = "sagPitch";
 constexpr const char* kParamSagChoke     = "sagChoke";
-constexpr const char* kParamSagMix       = "sagMix";
-constexpr const char* kParamSagPowerMode = "sagPowerMode";
+constexpr const char* kParamSagMix        = "sagMix";
+constexpr const char* kParamSagPowerMode  = "sagPowerMode";
+constexpr const char* kParamSagSplitHz    = "sagSplitHz";
+constexpr const char* kParamSagCrossStarve= "sagCrossStarve";
 
 // CLOUD drawer params
 constexpr const char* kParamCloudSize       = "cloudSize";
@@ -36,6 +38,7 @@ constexpr const char* kParamCloudSkip       = "cloudSkip";
 constexpr const char* kParamCloudMix        = "cloudMix";
 constexpr const char* kParamCloudEngineMode = "cloudEngineMode";
 constexpr const char* kParamCloudBitDepth   = "cloudBitDepth";
+constexpr const char* kParamCloudMidiLock   = "cloudMidiLock";
 
 // DRIFT drawer params
 constexpr const char* kParamDriftWowRate      = "driftWowRate";
@@ -80,8 +83,11 @@ constexpr const char* kParamHostBpmSync     = "hostBpmSync";
 // FEEDBACK drawer params
 constexpr const char* kParamFbDelay = "fbDelay";
 constexpr const char* kParamFbHpf   = "fbHpf";
-constexpr const char* kParamFbLpf   = "fbLpf";
-constexpr const char* kParamFbMix   = "fbMix";
+constexpr const char* kParamFbLpf         = "fbLpf";
+constexpr const char* kParamFbMix         = "fbMix";
+constexpr const char* kParamLatencyMode   = "latencyMode";
+constexpr const char* kParamPreEchoBleed  = "preEchoBleed";
+constexpr const char* kParamPreEchoTime   = "preEchoTime";
 } // namespace
 
 const std::array<SagCloudPreset, SagCloudAudioProcessor::kNumPresets>& SagCloudAudioProcessor::getFactoryPresets() noexcept
@@ -117,7 +123,7 @@ SagCloudAudioProcessor::SagCloudAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
+      apvts (*this, &undoManager, "PARAMETERS", createParameterLayout())
 {
     sagParam      = apvts.getRawParameterValue (kParamSag);
     cloudParam    = apvts.getRawParameterValue (kParamCloud);
@@ -133,8 +139,10 @@ SagCloudAudioProcessor::SagCloudAudioProcessor()
     sagReleaseParam = apvts.getRawParameterValue (kParamSagRelease);
     sagPitchParam     = apvts.getRawParameterValue (kParamSagPitch);
     sagChokeParam     = apvts.getRawParameterValue (kParamSagChoke);
-    sagMixParam       = apvts.getRawParameterValue (kParamSagMix);
-    sagPowerModeParam = apvts.getRawParameterValue (kParamSagPowerMode);
+    sagMixParam         = apvts.getRawParameterValue (kParamSagMix);
+    sagPowerModeParam   = apvts.getRawParameterValue (kParamSagPowerMode);
+    sagSplitHzParam     = apvts.getRawParameterValue (kParamSagSplitHz);
+    sagCrossStarveParam = apvts.getRawParameterValue (kParamSagCrossStarve);
 
     cloudSizeParam       = apvts.getRawParameterValue (kParamCloudSize);
     cloudDensityParam    = apvts.getRawParameterValue (kParamCloudDensity);
@@ -147,6 +155,7 @@ SagCloudAudioProcessor::SagCloudAudioProcessor()
     cloudMixParam        = apvts.getRawParameterValue (kParamCloudMix);
     cloudEngineModeParam = apvts.getRawParameterValue (kParamCloudEngineMode);
     cloudBitDepthParam   = apvts.getRawParameterValue (kParamCloudBitDepth);
+    cloudMidiLockParam   = apvts.getRawParameterValue (kParamCloudMidiLock);
 
     driftWowRateParam      = apvts.getRawParameterValue (kParamDriftWowRate);
     driftWowDepthParam     = apvts.getRawParameterValue (kParamDriftWowDepth);
@@ -186,8 +195,11 @@ SagCloudAudioProcessor::SagCloudAudioProcessor()
 
     fbDelayParam = apvts.getRawParameterValue (kParamFbDelay);
     fbHpfParam   = apvts.getRawParameterValue (kParamFbHpf);
-    fbLpfParam   = apvts.getRawParameterValue (kParamFbLpf);
-    fbMixParam   = apvts.getRawParameterValue (kParamFbMix);
+    fbLpfParam        = apvts.getRawParameterValue (kParamFbLpf);
+    fbMixParam        = apvts.getRawParameterValue (kParamFbMix);
+    latencyModeParam  = apvts.getRawParameterValue (kParamLatencyMode);
+    preEchoBleedParam = apvts.getRawParameterValue (kParamPreEchoBleed);
+    preEchoTimeParam  = apvts.getRawParameterValue (kParamPreEchoTime);
 
     applyPreset (1); // Start on Dying 4-Track
 }
@@ -262,6 +274,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::crea
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { kParamSagPowerMode, 1 }, "Power Mode",
         juce::StringArray { "BATTERY", "DIODE GLUE", "BROWNOUT AC" }, 0));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kParamSagSplitHz, 1 }, "Rail Split", juce::NormalisableRange<float> (80.0f, 500.0f, 1.0f, 0.55f), 180.0f, hzAttrs));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kParamSagCrossStarve, 1 }, "Cross-Band Starve", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f, pctAttrs));
 
     // CLOUD Drawer
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
@@ -289,6 +305,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::crea
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { kParamCloudBitDepth, 1 }, "Cloud Tone",
         juce::StringArray { "CLEAN 24", "VINTAGE 10" }, 0));
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { kParamCloudMidiLock, 1 }, "MIDI Lock", false));
 
     // DRIFT Drawer
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
@@ -376,6 +394,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::crea
         juce::ParameterID { kParamFbLpf, 1 }, "Feedback LPF", juce::NormalisableRange<float> (1200.0f, 12000.0f, 10.0f, 0.5f), 3800.0f, hzAttrs));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kParamFbMix, 1 }, "Feedback Mix", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f, pctAttrs));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { kParamLatencyMode, 1 }, "Latency Mode",
+        juce::StringArray { "TRACK (0ms)", "MIX (120ms)" }, 0));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kParamPreEchoBleed, 1 }, "Pre-Echo Bleed", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.0f, pctAttrs));
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kParamPreEchoTime, 1 }, "Pre-Echo Time", juce::NormalisableRange<float> (30.0f, 120.0f, 1.0f), 75.0f, msAttrs));
 
     return { params.begin(), params.end() };
 }
@@ -401,6 +426,7 @@ void SagCloudAudioProcessor::prepareToPlay (double sampleRate, int /*samplesPerB
     const double sr = std::max (8000.0, sampleRate);
 
     // Pre-allocate all circular buffers here (zero allocations on audio thread)
+    printThrough.prepare (sr);
     sagEngine.prepare (sr);
     varispeedBuffer.prepare (sr);
     feedbackDelay.prepare (sr);
@@ -421,6 +447,8 @@ void SagCloudAudioProcessor::prepareToPlay (double sampleRate, int /*samplesPerB
     initSmooth (sagPitchSmooth,       sagPitchParam->load());
     initSmooth (sagChokeSmooth,       sagChokeParam->load());
     initSmooth (sagMixSmooth,         sagMixParam->load());
+    initSmooth (sagSplitSmooth,       sagSplitHzParam->load());
+    initSmooth (sagStarveSmooth,      sagCrossStarveParam->load());
     initSmooth (cloudSmooth,          cloudParam->load());
     initSmooth (cloudSizeSmooth,      cloudSizeParam->load());
     initSmooth (cloudSpreadSmooth,    cloudSpreadParam->load());
@@ -457,11 +485,17 @@ void SagCloudAudioProcessor::prepareToPlay (double sampleRate, int /*samplesPerB
     initSmooth (fbHpfSmooth,          fbHpfParam->load());
     initSmooth (fbLpfSmooth,          fbLpfParam->load());
     initSmooth (fbMixSmooth,          fbMixParam->load());
+    initSmooth (preEchoBleedSmooth,   preEchoBleedParam->load());
+    initSmooth (preEchoTimeSmooth,    preEchoTimeParam->load());
     initSmooth (mixSmooth,            mixParam->load());
     initSmooth (feedbackSmooth,       feedbackParam->load());
     initSmooth (outputGainSmooth,     juce::Decibels::decibelsToGain (outputParam->load()));
 
     sagEngine.updateTimeConstants (sagAttackParam->load(), sagReleaseParam->load());
+
+    const bool mixMode = juce::roundToInt (latencyModeParam->load()) == 1;
+    reportedLatencySamples = mixMode ? printThrough.getLookaheadSamples() : 0;
+    setLatencySamples (reportedLatencySamples);
 }
 
 void SagCloudAudioProcessor::releaseResources()
@@ -485,7 +519,6 @@ bool SagCloudAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
 void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
-    midiMessages.clear();
 
     const int numInputChannels = getTotalNumInputChannels();
     const int numOutputChannels = getTotalNumOutputChannels();
@@ -503,6 +536,8 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     sagPitchSmooth.setTargetValue       (sagPitchParam->load (std::memory_order_relaxed));
     sagChokeSmooth.setTargetValue       (sagChokeParam->load (std::memory_order_relaxed));
     sagMixSmooth.setTargetValue         (sagMixParam->load (std::memory_order_relaxed));
+    sagSplitSmooth.setTargetValue       (sagSplitHzParam->load (std::memory_order_relaxed));
+    sagStarveSmooth.setTargetValue      (sagCrossStarveParam->load (std::memory_order_relaxed));
     cloudSmooth.setTargetValue          (cloudParam->load (std::memory_order_relaxed));
     cloudSizeSmooth.setTargetValue      (cloudSizeParam->load (std::memory_order_relaxed));
     cloudSpreadSmooth.setTargetValue    (cloudSpreadParam->load (std::memory_order_relaxed));
@@ -538,6 +573,8 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     fbHpfSmooth.setTargetValue          (fbHpfParam->load (std::memory_order_relaxed));
     fbLpfSmooth.setTargetValue          (fbLpfParam->load (std::memory_order_relaxed));
     fbMixSmooth.setTargetValue          (fbMixParam->load (std::memory_order_relaxed));
+    preEchoBleedSmooth.setTargetValue   (preEchoBleedParam->load (std::memory_order_relaxed));
+    preEchoTimeSmooth.setTargetValue    (preEchoTimeParam->load (std::memory_order_relaxed));
     mixSmooth.setTargetValue            (mixParam->load (std::memory_order_relaxed));
     feedbackSmooth.setTargetValue       (feedbackParam->load (std::memory_order_relaxed));
     outputGainSmooth.setTargetValue     (juce::Decibels::decibelsToGain (outputParam->load (std::memory_order_relaxed)));
@@ -556,7 +593,16 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     const bool useHostBpm      = hostBpmSyncParam->load (std::memory_order_relaxed) > 0.5f;
     const int  cloudEngineMode = juce::roundToInt (cloudEngineModeParam->load (std::memory_order_relaxed));
     const bool vintage10Bit    = juce::roundToInt (cloudBitDepthParam->load (std::memory_order_relaxed)) == 1;
+    const bool cloudMidiLock   = cloudMidiLockParam->load (std::memory_order_relaxed) > 0.5f;
     const int  driftDimMode    = juce::roundToInt (driftDimModeParam->load (std::memory_order_relaxed));
+    const bool mixLookahead    = juce::roundToInt (latencyModeParam->load (std::memory_order_relaxed)) == 1;
+
+    const int desiredLatency = mixLookahead ? printThrough.getLookaheadSamples() : 0;
+    if (desiredLatency != reportedLatencySamples)
+    {
+        reportedLatencySamples = desiredLatency;
+        setLatencySamples (reportedLatencySamples);
+    }
 
     float targetBpm = manualBpmParam->load (std::memory_order_relaxed);
     if (useHostBpm)
@@ -584,15 +630,34 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     float* chanR = isStereo ? buffer.getWritePointer (1) : nullptr;
 
     float blockMaxSag = 0.0f;
+    float blockMaxRail = 0.0f;
     bool  blockLimited = false;
+
+    auto midiIt = midiMessages.cbegin();
+    const auto midiEnd = midiMessages.cend();
 
     for (int i = 0; i < numSamples; ++i)
     {
+        // Sample-accurate lock-free MIDI note pool update
+        while (midiIt != midiEnd && (*midiIt).samplePosition <= i)
+        {
+            const auto msg = (*midiIt).getMessage();
+            if (msg.isNoteOn())
+                cloudGranular.noteOn (msg.getNoteNumber());
+            else if (msg.isNoteOff())
+                cloudGranular.noteOff (msg.getNoteNumber());
+            else if (msg.isAllNotesOff() || msg.isAllSoundOff())
+                cloudGranular.clearMidiNotes();
+            ++midiIt;
+        }
+
         const float inGain      = inputGainSmooth.getNextValue();
         const float sagVal      = sagSmooth.getNextValue();
         const float sagPitch    = sagPitchSmooth.getNextValue();
         const float sagChoke    = sagChokeSmooth.getNextValue();
         const float sagMix      = sagMixSmooth.getNextValue();
+        const float sagSplit    = sagSplitSmooth.getNextValue();
+        const float sagStarve   = sagStarveSmooth.getNextValue();
         const float cloudVal    = cloudSmooth.getNextValue();
         const float cloudSize   = cloudSizeSmooth.getNextValue();
         const float cloudSpread = cloudSpreadSmooth.getNextValue();
@@ -630,23 +695,31 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         const float fbHpfHz     = fbHpfSmooth.getNextValue();
         const float fbLpfHz     = fbLpfSmooth.getNextValue();
         const float fbMix       = fbMixSmooth.getNextValue();
+        const float preBleed    = preEchoBleedSmooth.getNextValue();
+        const float preTimeMs   = preEchoTimeSmooth.getNextValue();
         const float mixVal      = mixSmooth.getNextValue();
         const float fbAmt       = feedbackSmooth.getNextValue() * 0.72f;
         const float outGain     = outputGainSmooth.getNextValue();
 
-        const float dryL = chanL[i];
-        const float dryR = isStereo ? chanR[i] : dryL;
+        float dryL = chanL[i];
+        float dryR = isStereo ? chanR[i] : dryL;
+
+        // 0. Dual-Mode Magnetic Print-Through Lookahead Pre-Echo (active in MIX 120ms mode)
+        printThrough.processSample (dryL, dryR, mixLookahead, preBleed, preTimeMs);
 
         float L = dryL * inGain;
         float R = dryR * inGain;
 
-        // 1. Shared "Sag" Engine with Power Mode (BATTERY / DIODE GLUE / BROWNOUT AC)
+        // 1. Shared "Sag" Engine with LR4 Coupled Power-Rail Starvation
+        float railStarve = 0.0f;
         {
             const float preL = L, preR = R;
-            sagEngine.processSample (L, R, sagVal, sagPitch, sagChoke, sagPowerMode);
+            sagEngine.processSample (L, R, sagVal, sagPitch, sagChoke, sagPowerMode, sagSplit, sagStarve);
             L = preL * (1.0f - sagMix) + L * sagMix;
             R = preR * (1.0f - sagMix) + R * sagMix;
-            blockMaxSag = std::max (blockMaxSag, sagEngine.getCurrentSagIntensity());
+            railStarve = sagEngine.getRailStarveAmount();
+            blockMaxSag  = std::max (blockMaxSag,  sagEngine.getCurrentSagIntensity());
+            blockMaxRail = std::max (blockMaxRail, railStarve);
         }
 
         // 2. Varispeed / Half-Time + Reel Inertia Brake + Automation-Driven Vinyl Scratch
@@ -666,32 +739,30 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
             R += fbTapR * fbReturnGain;
         }
 
-        // Advance Drift modulators (with 0-180 deg stereo phase drift)
         driftModulator.advanceModulators (driftVal, wowRate, wowDepth, fltRate, fltDepth, driftPhase, lrOffset);
 
-        // 4. Cloud (CLOUD / REVERSE / RESONATE + CLEAN 24 / VINTAGE 10 + abstract micro-loop controls)
+        // 4. Cloud (MIDI-Locked Sympathetic Cloud / Thiran Comb Resonator / Reverse / Vintage 10)
         cloudGranular.processSample (L, R, cloudVal, cloudMix,
                                      driftModulator.getGrainPitchRatioL(),
                                      driftModulator.getGrainPitchRatioR(),
                                      cloudSize, cloudDensity, cloudInterval,
                                      cloudSpread, freezeEnabled,
                                      cloudScat, cloudSmear, cloudSkip, glideMs, activeBpm,
-                                     cloudEngineMode, vintage10Bit);
+                                     cloudEngineMode, vintage10Bit, cloudMidiLock);
 
         // 5. Drift (Slow Random Pitch Wobble + Dimension-D BBD Stereo Widening)
         driftModulator.processDelay (L, R, driftVal, driftMix, driftDimMode);
 
-        // 6. Murk (Tape Bias Pre/De-Emphasis + Tape Wear + Dark Resonant LPF)
+        // 6. Murk (Tape Bias + Wear + Dark Resonant LPF + Coupled V_rail Harmonic Bloom)
         {
             const float preL = L, preR = R;
-            murkProcessor.processSample (L, R, murkVal, murkCutoff, murkRes, murkDrive, murkGrit, lrOffset, murkBias, murkWear);
+            murkProcessor.processSample (L, R, murkVal, murkCutoff, murkRes, murkDrive, murkGrit, lrOffset, murkBias, murkWear, railStarve);
             L = preL * (1.0f - murkMix) + L * murkMix;
             R = preR * (1.0f - murkMix) + R * murkMix;
         }
 
         feedbackDelay.writeFeedbackSample (L, R, fbHpfHz, fbLpfHz);
 
-        // Global Master Wet/Dry MIX + Output Gain + Soft Safety Limiter (-0.5 dBFS ceiling)
         const float outL = softLimitOutput ((dryL * (1.0f - mixVal) + L * mixVal) * outGain, blockLimited);
         const float outR = softLimitOutput ((dryR * (1.0f - mixVal) + R * mixVal) * outGain, blockLimited);
 
@@ -702,8 +773,8 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         scopeBuffer.pushSample (0.5f * (outL + outR));
     }
 
-    // Publish lock-free telemetry for the tape machine LCD
     telemetry.sagLevel.store (blockMaxSag, std::memory_order_relaxed);
+    telemetry.railStarve.store (blockMaxRail, std::memory_order_relaxed);
     telemetry.driftX.store (driftModulator.getVisualModX(), std::memory_order_relaxed);
     telemetry.driftY.store (driftModulator.getVisualModY(), std::memory_order_relaxed);
     telemetry.glideRatio.store (varispeedBuffer.getCurrentGlideRate(), std::memory_order_relaxed);
@@ -750,9 +821,11 @@ void SagCloudAudioProcessor::applyPreset (int index)
     setParam (kParamCloud,    p.cloud);
     setParam (kParamDrift,    p.drift);
     setParam (kParamMurk,     p.murk);
-    setParam (kParamMix,      p.mix);
+    if (! lockMix.load (std::memory_order_relaxed))
+        setParam (kParamMix,  p.mix);
     setParam (kParamFeedback, p.feedback);
-    setParam (kParamOutput,   p.outputDb);
+    if (! lockOut.load (std::memory_order_relaxed))
+        setParam (kParamOutput, p.outputDb);
     setParam (kParamHalfTime, p.halfTime ? 1.0f : 0.0f);
 
     setParam (kParamInputGain,  p.inputGainDb);

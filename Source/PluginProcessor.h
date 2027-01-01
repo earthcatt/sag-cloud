@@ -8,6 +8,7 @@
 #include "DSP/FeedbackDelay.h"
 #include "DSP/LockFreeScopeBuffer.h"
 #include "DSP/MurkProcessor.h"
+#include "DSP/PrintThroughPreEcho.h"
 #include "DSP/SagEngine.h"
 #include "DSP/VarispeedBuffer.h"
 
@@ -99,7 +100,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "VOLTAGE BLOOM"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 1.5; }
@@ -117,8 +118,14 @@ public:
     bool loadPresetFromFile (const juce::File& file);
 
     juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts; }
+    juce::UndoManager& getUndoManager() noexcept { return undoManager; }
     const sagcloud::LockFreeScopeBuffer& getScopeBuffer() const noexcept { return scopeBuffer; }
     const sagcloud::ScopeTelemetry& getTelemetry() const noexcept { return telemetry; }
+
+    void setLockMix (bool shouldLock) noexcept { lockMix.store (shouldLock, std::memory_order_relaxed); }
+    void setLockOut (bool shouldLock) noexcept { lockOut.store (shouldLock, std::memory_order_relaxed); }
+    bool isMixLocked() const noexcept { return lockMix.load (std::memory_order_relaxed); }
+    bool isOutLocked() const noexcept { return lockOut.load (std::memory_order_relaxed); }
 
     static const std::array<SagCloudPreset, kNumPresets>& getFactoryPresets() noexcept;
     void applyPreset (int index);
@@ -127,6 +134,7 @@ private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     static inline float softLimitOutput (float x, bool& engaged) noexcept;
 
+    juce::UndoManager undoManager;
     juce::AudioProcessorValueTreeState apvts;
 
     // Main raw parameter pointers
@@ -147,6 +155,8 @@ private:
     std::atomic<float>* sagChokeParam = nullptr;
     std::atomic<float>* sagMixParam = nullptr;
     std::atomic<float>* sagPowerModeParam = nullptr;
+    std::atomic<float>* sagSplitHzParam = nullptr;
+    std::atomic<float>* sagCrossStarveParam = nullptr;
 
     // CLOUD drawer raw parameter pointers
     std::atomic<float>* cloudSizeParam = nullptr;
@@ -160,6 +170,7 @@ private:
     std::atomic<float>* cloudMixParam = nullptr;
     std::atomic<float>* cloudEngineModeParam = nullptr;
     std::atomic<float>* cloudBitDepthParam = nullptr;
+    std::atomic<float>* cloudMidiLockParam = nullptr;
 
     // DRIFT drawer raw parameter pointers
     std::atomic<float>* driftWowRateParam = nullptr;
@@ -206,10 +217,13 @@ private:
     std::atomic<float>* fbHpfParam = nullptr;
     std::atomic<float>* fbLpfParam = nullptr;
     std::atomic<float>* fbMixParam = nullptr;
+    std::atomic<float>* latencyModeParam = nullptr;
+    std::atomic<float>* preEchoBleedParam = nullptr;
+    std::atomic<float>* preEchoTimeParam = nullptr;
 
     // Zipper-free parameter smoothers
     juce::SmoothedValue<float> inputGainSmooth;
-    juce::SmoothedValue<float> sagSmooth, sagPitchSmooth, sagChokeSmooth, sagMixSmooth;
+    juce::SmoothedValue<float> sagSmooth, sagPitchSmooth, sagChokeSmooth, sagMixSmooth, sagSplitSmooth, sagStarveSmooth;
     juce::SmoothedValue<float> cloudSmooth, cloudSizeSmooth, cloudSpreadSmooth;
     juce::SmoothedValue<float> cloudScatterSmooth, cloudSmearSmooth, cloudSkipSmooth, cloudMixSmooth;
     juce::SmoothedValue<float> driftSmooth, wowRateSmooth, wowDepthSmooth, flutterRateSmooth, flutterDepthSmooth;
@@ -220,9 +234,11 @@ private:
     juce::SmoothedValue<float> scratchPosSmooth, scratchRateSmooth, scratchDepthSmooth, scratchMixSmooth;
     juce::SmoothedValue<float> bpmSmooth;
     juce::SmoothedValue<float> fbDelaySmooth, fbHpfSmooth, fbLpfSmooth, fbMixSmooth;
+    juce::SmoothedValue<float> preEchoBleedSmooth, preEchoTimeSmooth;
     juce::SmoothedValue<float> mixSmooth, feedbackSmooth, outputGainSmooth;
 
     // DSP Signal Chain
+    sagcloud::PrintThroughPreEcho printThrough;
     sagcloud::SagEngine sagEngine;
     sagcloud::VarispeedBuffer varispeedBuffer;
     sagcloud::FeedbackDelay feedbackDelay;
@@ -230,9 +246,12 @@ private:
     sagcloud::DriftModulator driftModulator;
     sagcloud::MurkProcessor murkProcessor;
 
-    // Lock-free UI communication
+    // Lock-free UI communication & preset lock state
     sagcloud::LockFreeScopeBuffer scopeBuffer;
     sagcloud::ScopeTelemetry telemetry;
+    std::atomic<bool> lockMix { false };
+    std::atomic<bool> lockOut { false };
+    int reportedLatencySamples = 0;
 
     int currentPresetIndex = 1; // Default to Dying 4-Track
 

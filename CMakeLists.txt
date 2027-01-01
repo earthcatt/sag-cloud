@@ -47,7 +47,7 @@ juce_add_plugin(SagCloud
     COMPANY_NAME "SagCloudLab"
     BUNDLE_ID "com.sagcloudlab.sagcloud"
     IS_SYNTH FALSE
-    NEEDS_MIDI_INPUT FALSE
+    NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
@@ -73,6 +73,7 @@ target_sources(SagCloud
         Source/DSP/DriftModulator.h
         Source/DSP/MurkProcessor.h
         Source/DSP/FeedbackDelay.h
+        Source/DSP/PrintThroughPreEcho.h
 )
 
 target_include_directories(SagCloud

@@ -46,7 +46,8 @@ public:
                                float gritParam,
                                float lrOffsetNorm,
                                float tapeBias = 0.5f,
-                               float tapeWear = 0.0f) noexcept
+                               float tapeWear = 0.0f,
+                               float coupledRailStarve = 0.0f) noexcept
     {
         const float murk = std::clamp (murkAmount, 0.0f, 1.0f);
         const float drv  = std::clamp (driveParam, 0.0f, 1.0f);
@@ -64,9 +65,10 @@ public:
         const float preL = left + biasLpL * (tilt * 0.45f) - biasHiL * (tilt * 0.35f);
         const float preR = right + biasLpR * (tilt * 0.45f) - biasHiR * (tilt * 0.35f);
 
-        // 2. Warm asymmetric tape soft clipping
-        const float effectiveDrive = 1.0f + (murk * 0.65f + drv * 0.55f) * (3.2f + biasNorm * 1.1f);
-        const float asymBias = (murk * 0.55f + drv * 0.45f) * (0.08f + (1.0f - biasNorm) * 0.14f);
+        // 2. Warm asymmetric tape soft clipping (coupled V_rail starvation shifts DC bias for even-order bloom)
+        const float railBloom = std::clamp (coupledRailStarve, 0.0f, 1.0f);
+        const float effectiveDrive = 1.0f + (murk * 0.65f + drv * 0.55f) * (3.2f + biasNorm * 1.1f) + railBloom * 0.85f;
+        const float asymBias = (murk * 0.55f + drv * 0.45f) * (0.08f + (1.0f - biasNorm) * 0.14f) + railBloom * 0.28f;
         const float norm = 1.0f / std::tanh (effectiveDrive);
 
         const float satL = (std::tanh ((preL + asymBias) * effectiveDrive) - std::tanh (asymBias * effectiveDrive)) * norm;
