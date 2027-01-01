@@ -11,31 +11,31 @@
 
 namespace vbloom
 {
-// Authentic Kanagawa Wave Matte Hardware Palette (Zero Neon / Zero Glow)
-inline const juce::Colour kSunlitCream   { 0xFF1F1F28 }; // sumiInk1 — Outer matte indigo-charcoal chassis
-inline const juce::Colour kParchment     { 0xFF16161D }; // sumiInk0 — Recessed module cards & deep canvas
-inline const juce::Colour kBevelLight    { 0xFF2A2A37 }; // sumiInk3 — Machined cap & elevated hover fill
-inline const juce::Colour kCapShadow     { 0xFF0D0D13 }; // Soft shadow beneath machined skirts
-inline const juce::Colour kBorderDark    { 0xFF54546D }; // sumiInk4 — Crisp hairline borders & scale ticks
-inline const juce::Colour kBorderMid     { 0xFF363646 }; // sumiInk2 — Secondary ticks & subtle dividers
-inline const juce::Colour kInkPrimary    { 0xFFDCD7BA }; // fujiWhite — Warm parchment primary typography
-inline const juce::Colour kInkMuted      { 0xFF727169 }; // fujiGray — Muted technical sub-labels
+// Minimalist Kanagawa Wave Flat Color-Blocking Palette (Zero Cheap Gradients)
+inline const juce::Colour kSunlitCream   { 0xFF16161D }; // sumiInk0 — Deep matte chassis
+inline const juce::Colour kParchment     { 0xFF1F1F28 }; // sumiInk1 — Clean bento module cards
+inline const juce::Colour kBevelLight    { 0xFF2A2A37 }; // sumiInk3 — Subtle hover surface
+inline const juce::Colour kCapShadow     { 0xFF121218 }; // Deep shadow / black well
+inline const juce::Colour kBorderDark    { 0xFF363646 }; // Crisp 1.5px bento card borders
+inline const juce::Colour kBorderMid     { 0xFF2A2A38 }; // Secondary ticks & subtle dividers
+inline const juce::Colour kInkPrimary    { 0xFFDCD7BA }; // fujiWhite — Primary typography & flat knob body
+inline const juce::Colour kInkMuted      { 0xFF727169 }; // fujiGray — Muted captions
 
-// Recessed Screen Wells & Dark Text on Solid Accent Fills
-inline const juce::Colour kScreenWell    { 0xFF111117 }; // Deep recessed portrait well & dark text on gold/blue
-inline const juce::Colour kScreenShadow  { 0xFF0A0A0F };
+// Pure Black Dot-Matrix Peek Well & Dark Ink on Solid Gold/Blue Blocks
+inline const juce::Colour kScreenWell    { 0xFF121218 }; // Pure black dot-matrix canvas & dark ink on accents
+inline const juce::Colour kScreenShadow  { 0xFF0C0C10 };
 inline const juce::Colour kScreenLip     { 0xFF2A2A37 };
-inline const juce::Colour kScreenFrame   { 0xFF54546D };
+inline const juce::Colour kScreenFrame   { 0xFF363646 };
 inline const juce::Colour kScreenText    { 0xFFDCD7BA };
 inline const juce::Colour kScreenMuted   { 0xFF727169 };
 
-// Kanagawa Wave Accents (Carp Yellow, Crystal Blue, Spring Green, Sakura Rose)
-inline const juce::Colour kSpringGreen   { 0xFF98BB6C }; // Active status LEDs, SAG droop & live mod
-inline const juce::Colour kCrystalBlue   { 0xFF7E9CD8 }; // HALF-TIME, CLOUD/DRIFT arc, FREEZE & OUT meter
-inline const juce::Colour kSunlitGold    { 0xFFE6C384 }; // carpYellow — Active arcs, pointer grooves & gold accents
-inline const juce::Colour kDeepGold      { 0xFFD4A94E }; // Machined gold scale ticks
-inline const juce::Colour kSakuraRose    { 0xFFD27E99 }; // sakuraPink — SCRATCH accent, bindi resonance & clip
-inline const juce::Colour kKnobSilver    { 0xFF323242 }; // Anodized slate-aluminum skirt highlight
+// Kanagawa Accents (Warm Gold, Crystal Blue, Muted Rose, Spring Green)
+inline const juce::Colour kSpringGreen   { 0xFF98BB6C }; // SAG meter & active LED
+inline const juce::Colour kCrystalBlue   { 0xFF7E9CD8 }; // Solid latched half-time/scratch & OUT meter
+inline const juce::Colour kSunlitGold    { 0xFFE6C384 }; // carpYellow — Solid bottom master bar & gold cap dot
+inline const juce::Colour kDeepGold      { 0xFFE6C384 }; // Active outer ticks
+inline const juce::Colour kSakuraRose    { 0xFFE46876 }; // Muted rose — eye-edge dot tint, rose cap dot & clip
+inline const juce::Colour kKnobSilver    { 0xFFDCD7BA }; // Flat matte fujiWhite knob body
 } // namespace vbloom
 
 struct InspectorEntry
@@ -175,6 +175,7 @@ private:
     void timerCallback() override;
     void buildPaperGrainCache();
     void rebuildLcdGridCache();
+    void buildDotMatrixPeekCache();
 
     void registerInspector (juce::Component* comp, const InspectorEntry& entry, juce::Component* valueSource = nullptr);
     void selectInspectedComponent (juce::Component* comp);
@@ -330,10 +331,10 @@ private:
     std::unique_ptr<ButtonAttach> hostBpmAttach;
 
     // Fixed-height accordion geometry
-    static constexpr int kBaseWidth       = 940;
-    static constexpr int kInspectorWidth  = 256;
-    static constexpr int kCollapsedHeight = 524;
-    static constexpr int kExpandedHeight  = 698;
+    static constexpr int kBaseWidth       = 900;
+    static constexpr int kInspectorWidth  = 252;
+    static constexpr int kCollapsedHeight = 504;
+    static constexpr int kExpandedHeight  = 676;
 
     ActiveDrawer activeDrawer = ActiveDrawer::None; // Collapsed by default; expands on [ + ] click
     bool  inspectorOpen = false;
@@ -386,6 +387,9 @@ private:
     float freezeShimmerPhase = 0.0f;
     float flowerSwayState = 0.0f;
     float skyCloudOffset = 0.0f;
+    static constexpr int kPeekGrid = 56;
+    std::array<float, kPeekGrid * kPeekGrid> peekLum {};
+    std::array<float, kPeekGrid * kPeekGrid> peekRose {};
     std::array<float, sagcloud::ScopeTelemetry::kNumGrains> grainPos {};
     std::array<float, sagcloud::ScopeTelemetry::kNumGrains> grainAmp {};
 
