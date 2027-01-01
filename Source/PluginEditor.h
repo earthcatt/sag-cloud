@@ -11,30 +11,31 @@
 
 namespace vbloom
 {
-// Dorothy by Bloops Inspired Matte Dark + Warm Peach + Periwinkle Palette
-inline const juce::Colour kSunlitCream   { 0xFF1D1E22 }; // Outer matte charcoal chassis
-inline const juce::Colour kParchment     { 0xFF17181C }; // Rounded module card interior
-inline const juce::Colour kBevelLight    { 0xFF282A32 }; // Subtle hover fill / inner highlight
-inline const juce::Colour kCapShadow     { 0xFF111216 }; // Dial drop shadow
-inline const juce::Colour kBorderDark    { 0xFF5A5C66 }; // Crisp 1.5px rounded card outlines
-inline const juce::Colour kBorderMid     { 0xFF3A3C46 }; // Secondary ticks & subtle dividers
-inline const juce::Colour kInkPrimary    { 0xFFDCDEE4 }; // Soft cool-white primary text & icons
-inline const juce::Colour kInkMuted      { 0xFF8E909A }; // Lowercase geometric sans labels
+// Authentic Kanagawa Wave Matte Hardware Palette (Zero Neon / Zero Glow)
+inline const juce::Colour kSunlitCream   { 0xFF1F1F28 }; // sumiInk1 — Outer matte indigo-charcoal chassis
+inline const juce::Colour kParchment     { 0xFF16161D }; // sumiInk0 — Recessed module cards & deep canvas
+inline const juce::Colour kBevelLight    { 0xFF2A2A37 }; // sumiInk3 — Machined cap & elevated hover fill
+inline const juce::Colour kCapShadow     { 0xFF0D0D13 }; // Soft shadow beneath machined skirts
+inline const juce::Colour kBorderDark    { 0xFF54546D }; // sumiInk4 — Crisp hairline borders & scale ticks
+inline const juce::Colour kBorderMid     { 0xFF363646 }; // sumiInk2 — Secondary ticks & subtle dividers
+inline const juce::Colour kInkPrimary    { 0xFFDCD7BA }; // fujiWhite — Warm parchment primary typography
+inline const juce::Colour kInkMuted      { 0xFF727169 }; // fujiGray — Muted technical sub-labels
 
-// Deep Canvas & Dark Text on Solid Accent Fills
-inline const juce::Colour kScreenWell    { 0xFF0B0C0F }; // Pure black halftone canvas & dark ink on peach/blue
-inline const juce::Colour kScreenShadow  { 0xFF08090B };
-inline const juce::Colour kScreenLip     { 0xFF2C2E38 };
-inline const juce::Colour kScreenFrame   { 0xFF5A5C66 };
-inline const juce::Colour kScreenText    { 0xFFDCDEE4 };
-inline const juce::Colour kScreenMuted   { 0xFF7D808B };
+// Recessed Screen Wells & Dark Text on Solid Accent Fills
+inline const juce::Colour kScreenWell    { 0xFF111117 }; // Deep recessed portrait well & dark text on gold/blue
+inline const juce::Colour kScreenShadow  { 0xFF0A0A0F };
+inline const juce::Colour kScreenLip     { 0xFF2A2A37 };
+inline const juce::Colour kScreenFrame   { 0xFF54546D };
+inline const juce::Colour kScreenText    { 0xFFDCD7BA };
+inline const juce::Colour kScreenMuted   { 0xFF727169 };
 
-// Dorothy Signature Accents: Warm Peach/Terracotta + Periwinkle Blue + Subtle Sage
-inline const juce::Colour kSpringGreen   { 0xFF8FBF88 }; // Subtle freeze / live mod indicator
-inline const juce::Colour kCrystalBlue   { 0xFF7C94F4 }; // Periwinkle blue pills, wet readouts & left meter
-inline const juce::Colour kSunlitGold    { 0xFFD99B84 }; // Warm peach/terracotta card, readouts & active borders
-inline const juce::Colour kDeepGold      { 0xFFD99B84 }; // Active dial arc & center dot
-inline const juce::Colour kKnobSilver    { 0xFFBFC1C9 }; // Dorothy hero knob brushed silver-grey body
+// Kanagawa Wave Accents (Carp Yellow, Crystal Blue, Spring Green, Sakura Rose)
+inline const juce::Colour kSpringGreen   { 0xFF98BB6C }; // Active status LEDs, SAG droop & live mod
+inline const juce::Colour kCrystalBlue   { 0xFF7E9CD8 }; // HALF-TIME, CLOUD/DRIFT arc, FREEZE & OUT meter
+inline const juce::Colour kSunlitGold    { 0xFFE6C384 }; // carpYellow — Active arcs, pointer grooves & gold accents
+inline const juce::Colour kDeepGold      { 0xFFD4A94E }; // Machined gold scale ticks
+inline const juce::Colour kSakuraRose    { 0xFFD27E99 }; // sakuraPink — SCRATCH accent, bindi resonance & clip
+inline const juce::Colour kKnobSilver    { 0xFF323242 }; // Anodized slate-aluminum skirt highlight
 } // namespace vbloom
 
 struct InspectorEntry
@@ -83,7 +84,7 @@ public:
     SunlitParchmentLookAndFeel();
 
     juce::Font makeMonoFont (float size, bool bold = false) const;
-    juce::Font makeBanglaFont (float size) const;
+    juce::Font makeBanglaFont (float size, bool bold = true) const;
 
     void drawLabel (juce::Graphics& g, juce::Label& label) override;
 
@@ -209,6 +210,7 @@ private:
 
     juce::Image paperGrainImage;
     juce::Image lcdDotGridCache;
+    juce::Image singerPortrait;
 
     // Header Controls
     juce::Label        bpmTitleLabel;
@@ -328,10 +330,10 @@ private:
     std::unique_ptr<ButtonAttach> hostBpmAttach;
 
     // Fixed-height accordion geometry
-    static constexpr int kBaseWidth       = 780;
-    static constexpr int kInspectorWidth  = 244;
-    static constexpr int kCollapsedHeight = 414;
-    static constexpr int kExpandedHeight  = 586;
+    static constexpr int kBaseWidth       = 940;
+    static constexpr int kInspectorWidth  = 256;
+    static constexpr int kCollapsedHeight = 524;
+    static constexpr int kExpandedHeight  = 698;
 
     ActiveDrawer activeDrawer = ActiveDrawer::None; // Collapsed by default; expands on [ + ] click
     bool  inspectorOpen = false;

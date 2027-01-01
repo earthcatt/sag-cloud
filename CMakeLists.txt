@@ -88,8 +88,15 @@ target_compile_definitions(SagCloud
         JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
+juce_add_binary_data(SagCloudAssets
+    SOURCES
+        Assets/singer_portrait.jpg
+)
+set_target_properties(SagCloudAssets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
 target_link_libraries(SagCloud
     PRIVATE
+        SagCloudAssets
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC

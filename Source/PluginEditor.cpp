@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "BinaryData.h"
 
 #include <cmath>
 
@@ -56,9 +57,9 @@ juce::Font SunlitParchmentLookAndFeel::makeMonoFont (float size, bool bold) cons
     return juce::Font (options);
 }
 
-juce::Font SunlitParchmentLookAndFeel::makeBanglaFont (float size) const
+juce::Font SunlitParchmentLookAndFeel::makeBanglaFont (float size, bool bold) const
 {
-    auto options = juce::FontOptions (banglaTypefaceName, size, juce::Font::plain);
+    auto options = juce::FontOptions (banglaTypefaceName, size, bold ? juce::Font::bold : juce::Font::plain);
     return juce::Font (options);
 }
 
@@ -72,43 +73,47 @@ void SunlitParchmentLookAndFeel::drawLabel (juce::Graphics& g, juce::Label& labe
         const int openParen = text.indexOfChar ('(');
         const int closeParen = text.lastIndexOfChar (')');
 
-        // Render dual English monospace + Bangla-capable font for main knob labels like "DRIFT (দোল)"
-        // Drawn as 3 independent single-script drawText calls so macOS CoreText Indic split-vowel
-        // shaping (e.g. ো in দোল) never drops or clips the closing ")" bracket.
+        // Unified bold English + bold Bangla with 100% matched bold "(" and ")" brackets!
+        // Drawn as 4 single-script calls so macOS CoreText Indic shaping never clips ")".
         if (openParen > 0 && closeParen > openParen && ! label.isEditable())
         {
-            const auto engPart    = text.substring (0, openParen) + "(";
-            const auto banglaWord = text.substring (openParen + 1, closeParen);
-            const auto closeStr   = juce::String (")");
+            const auto engWord    = text.substring (0, openParen).trimEnd();
+            const auto banglaWord = text.substring (openParen + 1, closeParen).trim();
             const auto baseFont   = label.getFont();
-            auto engFont          = makeMonoFont (baseFont.getHeight(), true);
-            auto parenFont        = makeMonoFont (baseFont.getHeight(), false);
-            auto bnFont           = makeBanglaFont (baseFont.getHeight() + 1.5f);
+            const float pt        = baseFont.getHeight();
+            auto engFont          = makeMonoFont (pt, true);
+            auto bnFont           = makeBanglaFont (pt + 1.0f, true);
 
-            const float wEng   = juce::GlyphArrangement::getStringWidth (engFont,   engPart);
-            const float wBn    = juce::GlyphArrangement::getStringWidth (bnFont,    banglaWord) + 2.0f;
-            const float wClose = juce::GlyphArrangement::getStringWidth (parenFont, closeStr);
-            const float totalW = wEng + wBn + wClose;
+            const juce::String openStr  = " (";
+            const juce::String closeStr = ")";
+
+            const float wEng   = juce::GlyphArrangement::getStringWidth (engFont, engWord);
+            const float wOpen  = juce::GlyphArrangement::getStringWidth (engFont, openStr);
+            const float wBn    = juce::GlyphArrangement::getStringWidth (bnFont,  banglaWord);
+            const float wClose = juce::GlyphArrangement::getStringWidth (engFont, closeStr);
+            const float totalW = wEng + wOpen + wBn + 2.0f + wClose;
             const float startX = std::max (0.0f, (static_cast<float> (label.getWidth()) - totalW) * 0.5f);
             const int   h      = label.getHeight();
 
-            const bool onPeach    = static_cast<bool> (label.getProperties().getWithDefault ("peachCard", false));
-            const auto engCol     = onPeach ? vbloom::kScreenWell : label.findColour (juce::Label::textColourId);
-            const auto subCol     = onPeach ? vbloom::kScreenWell.withAlpha (0.78f) : vbloom::kInkMuted;
+            const juce::Colour unifiedCol = vbloom::kInkPrimary;
 
             g.setFont (engFont);
-            g.setColour (engCol);
-            g.drawText (engPart, juce::roundToInt (startX), 0, juce::roundToInt (std::ceil (wEng)) + 4, h,
+            g.setColour (unifiedCol);
+            g.drawText (engWord, juce::roundToInt (startX), 0, juce::roundToInt (std::ceil (wEng)) + 4, h,
+                        juce::Justification::centredLeft, false);
+            g.drawText (openStr, juce::roundToInt (startX + wEng), 0, juce::roundToInt (std::ceil (wOpen)) + 4, h,
                         juce::Justification::centredLeft, false);
 
             g.setFont (bnFont);
-            g.setColour (subCol);
-            g.drawText (banglaWord, juce::roundToInt (startX + wEng), 0, juce::roundToInt (std::ceil (wBn)) + 10, h,
+            g.setColour (unifiedCol);
+            g.drawText (banglaWord, juce::roundToInt (startX + wEng + wOpen + 1.0f), 0,
+                        juce::roundToInt (std::ceil (wBn)) + 10, h,
                         juce::Justification::centredLeft, false);
 
-            g.setFont (parenFont);
-            g.setColour (subCol);
-            g.drawText (closeStr, juce::roundToInt (startX + wEng + wBn), 0, juce::roundToInt (std::ceil (wClose)) + 6, h,
+            g.setFont (engFont);
+            g.setColour (unifiedCol);
+            g.drawText (closeStr, juce::roundToInt (startX + wEng + wOpen + 2.0f + wBn), 0,
+                        juce::roundToInt (std::ceil (wClose)) + 6, h,
                         juce::Justification::centredLeft, false);
         }
         else
@@ -173,127 +178,49 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
                                                    float rotaryEndAngle,
                                                    juce::Slider& slider)
 {
+    // Boutique CNC-Machined Anodized Kanagawa Hardware Encoder (zero cheap flat circles)
     const float cx = static_cast<float> (x) + static_cast<float> (width) * 0.5f;
     const float cy = static_cast<float> (y) + static_cast<float> (height) * 0.5f;
-    const float maxR = std::max (12.0f, std::min (static_cast<float> (width), static_cast<float> (height)) * 0.5f - 2.0f);
+    const float maxR = std::max (14.0f, std::min (static_cast<float> (width), static_cast<float> (height)) * 0.5f - 2.0f);
     const float angle = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
     const bool hovered = slider.isMouseOverOrDragging();
-    const bool isHero  = static_cast<bool> (slider.getProperties().getWithDefault ("heroDial", false));
-    const bool onPeach = static_cast<bool> (slider.getProperties().getWithDefault ("peachCard", false));
+    const bool isBlue  = static_cast<bool> (slider.getProperties().getWithDefault ("blueAccent", false));
+    const bool isLarge = (maxR >= 30.0f);
 
-    if (isHero)
-    {
-        // Dorothy "morph"-style Hero Tactile Knob: radial ticks + silver-grey cap + white bar + peach center dot
-        const float tickOuter = maxR;
-        const float tickInner = maxR - 5.5f;
-        constexpr int kTicks = 21;
-        for (int i = 0; i < kTicks; ++i)
-        {
-            const float norm = static_cast<float> (i) / static_cast<float> (kTicks - 1);
-            const float a = rotaryStartAngle + norm * (rotaryEndAngle - rotaryStartAngle);
-            const bool lit = (norm <= sliderPosProportional + 0.01f && sliderPosProportional > 0.005f);
-            g.setColour (lit ? vbloom::kSunlitGold : vbloom::kBorderDark.withAlpha (0.75f));
-            g.drawLine (cx + std::sin (a) * tickInner, cy - std::cos (a) * tickInner,
-                        cx + std::sin (a) * tickOuter, cy - std::cos (a) * tickOuter,
-                        (i % 5 == 0) ? 1.6f : 1.0f);
-        }
+    const juce::Colour accentCol = isBlue ? vbloom::kCrystalBlue : vbloom::kSunlitGold;
 
-        // Live modulation tick dot
-        if (slider.getProperties().contains ("liveMod"))
-        {
-            const float modOffset = static_cast<float> (slider.getProperties()["liveMod"]);
-            if (std::abs (modOffset) > 0.01f)
-            {
-                const float modNorm = std::clamp (sliderPosProportional + modOffset, 0.0f, 1.0f);
-                const float ma = rotaryStartAngle + modNorm * (rotaryEndAngle - rotaryStartAngle);
-                g.setColour (vbloom::kCrystalBlue);
-                g.fillEllipse (cx + std::sin (ma) * (tickOuter - 2.0f) - 2.2f,
-                               cy - std::cos (ma) * (tickOuter - 2.0f) - 2.2f, 4.4f, 4.4f);
-            }
-        }
-
-        const float capR = maxR - 8.5f;
-        // Soft shadow
-        g.setColour (vbloom::kScreenWell.withAlpha (0.65f));
-        g.fillEllipse (cx - capR, cy - capR + 2.0f, capR * 2.0f, capR * 2.0f);
-        // Brushed silver-grey body
-        g.setColour (vbloom::kKnobSilver);
-        g.fillEllipse (cx - capR, cy - capR, capR * 2.0f, capR * 2.0f);
-        // Subtle inner machined groove
-        g.setColour (vbloom::kBorderDark.withAlpha (0.50f));
-        g.drawEllipse (cx - capR + 4.0f, cy - capR + 4.0f, (capR - 4.0f) * 2.0f, (capR - 4.0f) * 2.0f, 1.2f);
-        if (hovered)
-        {
-            g.setColour (vbloom::kSunlitGold);
-            g.drawEllipse (cx - capR, cy - capR, capR * 2.0f, capR * 2.0f, 1.5f);
-        }
-
-        // Signature Dorothy thick white pointer bar spanning across cap
-        const float sinA = std::sin (angle);
-        const float cosA = -std::cos (angle);
-        g.setColour (juce::Colour (0xFFF0F1F5));
-        g.drawLine (cx - sinA * (capR * 0.82f), cy - cosA * (capR * 0.82f),
-                    cx + sinA * (capR * 0.94f), cy + cosA * (capR * 0.94f), 6.5f);
-
-        // Warm peach center cap dot
-        const float dotR = capR * 0.28f;
-        g.setColour (vbloom::kSunlitGold);
-        g.fillEllipse (cx - dotR, cy - dotR, dotR * 2.0f, dotR * 2.0f);
-        return;
-    }
-
-    if (onPeach)
-    {
-        // Dorothy bottom-left solid peach card mini-dials (dark #17181C circle + peach pointer)
-        const float arcR = maxR - 1.5f;
-        const float capR = maxR - 5.0f;
-
-        juce::Path bgArc;
-        bgArc.addCentredArc (cx, cy, arcR, arcR, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
-        g.setColour (vbloom::kScreenWell.withAlpha (0.28f));
-        g.strokePath (bgArc, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-        if (sliderPosProportional > 0.005f)
-        {
-            juce::Path valArc;
-            valArc.addCentredArc (cx, cy, arcR, arcR, 0.0f, rotaryStartAngle, angle, true);
-            g.setColour (vbloom::kScreenWell);
-            g.strokePath (valArc, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        }
-
-        g.setColour (vbloom::kParchment);
-        g.fillEllipse (cx - capR, cy - capR, capR * 2.0f, capR * 2.0f);
-        if (hovered)
-        {
-            g.setColour (vbloom::kInkPrimary);
-            g.drawEllipse (cx - capR, cy - capR, capR * 2.0f, capR * 2.0f, 1.25f);
-        }
-
-        // Peach pointer tick
-        g.setColour (vbloom::kSunlitGold);
-        g.drawLine (cx + std::sin (angle) * (capR * 0.25f), cy - std::cos (angle) * (capR * 0.25f),
-                    cx + std::sin (angle) * (capR * 0.88f), cy - std::cos (angle) * (capR * 0.88f), 2.2f);
-        return;
-    }
-
-    // Standard Dorothy dark-card rotary dial (clean arc + matte circle + pointer + value)
+    // 1. Graduated outer precision scale ticks + smooth value arc
     const float arcR = maxR - 1.5f;
-    const float capR = maxR - 5.5f;
+    const int numTicks = isLarge ? 21 : 13;
+    for (int i = 0; i < numTicks; ++i)
+    {
+        const float norm = static_cast<float> (i) / static_cast<float> (numTicks - 1);
+        const float a = rotaryStartAngle + norm * (rotaryEndAngle - rotaryStartAngle);
+        const bool major = (i == 0 || i == numTicks - 1 || i == numTicks / 2);
+        const bool lit   = (norm <= sliderPosProportional + 0.015f && sliderPosProportional > 0.005f);
+        const float rIn  = arcR - (major ? 4.2f : 2.6f);
+        g.setColour (lit ? accentCol.withAlpha (major ? 0.95f : 0.72f)
+                         : vbloom::kBorderDark.withAlpha (major ? 0.85f : 0.45f));
+        g.drawLine (cx + std::sin (a) * rIn,  cy - std::cos (a) * rIn,
+                    cx + std::sin (a) * arcR, cy - std::cos (a) * arcR,
+                    major ? 1.5f : 1.0f);
+    }
 
-    juce::Path bgArc;
-    bgArc.addCentredArc (cx, cy, arcR, arcR, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
-    g.setColour (vbloom::kBorderMid);
-    g.strokePath (bgArc, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    const float trackR = arcR - 5.5f;
+    juce::Path bgTrack;
+    bgTrack.addCentredArc (cx, cy, trackR, trackR, 0.0f, rotaryStartAngle, rotaryEndAngle, true);
+    g.setColour (vbloom::kBorderMid.withAlpha (0.85f));
+    g.strokePath (bgTrack, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     if (sliderPosProportional > 0.005f)
     {
-        juce::Path valArc;
-        valArc.addCentredArc (cx, cy, arcR, arcR, 0.0f, rotaryStartAngle, angle, true);
-        g.setColour (hovered ? vbloom::kCrystalBlue : vbloom::kSunlitGold);
-        g.strokePath (valArc, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        juce::Path valTrack;
+        valTrack.addCentredArc (cx, cy, trackR, trackR, 0.0f, rotaryStartAngle, angle, true);
+        g.setColour (hovered ? vbloom::kInkPrimary : accentCol);
+        g.strokePath (valTrack, juce::PathStrokeType (2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
 
-    // Live modulation dot on outer arc
+    // Live internal modulation indicator bead on outer track
     if (slider.getProperties().contains ("liveMod"))
     {
         const float modOffset = static_cast<float> (slider.getProperties()["liveMod"]);
@@ -301,28 +228,78 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
         {
             const float modNorm = std::clamp (sliderPosProportional + modOffset, 0.0f, 1.0f);
             const float ma = rotaryStartAngle + modNorm * (rotaryEndAngle - rotaryStartAngle);
-            g.setColour (vbloom::kCrystalBlue);
-            g.fillEllipse (cx + std::sin (ma) * arcR - 2.0f, cy - std::cos (ma) * arcR - 2.0f, 4.0f, 4.0f);
+            g.setColour (vbloom::kSpringGreen);
+            g.fillEllipse (cx + std::sin (ma) * trackR - 2.3f, cy - std::cos (ma) * trackR - 2.3f, 4.6f, 4.6f);
         }
     }
 
-    g.setColour (vbloom::kBevelLight);
-    g.fillEllipse (cx - capR, cy - capR, capR * 2.0f, capR * 2.0f);
-    g.setColour (hovered ? vbloom::kSunlitGold : vbloom::kBorderDark);
-    g.drawEllipse (cx - capR, cy - capR, capR * 2.0f, capR * 2.0f, 1.25f);
+    // 2. Soft recessed shadow beneath machined skirt
+    const float skirtR = std::max (8.0f, trackR - 3.5f);
+    g.setColour (juce::Colour (0x8808080D));
+    g.fillEllipse (cx - skirtR, cy - skirtR + 2.5f, skirtR * 2.0f, skirtR * 2.0f);
 
-    // Pointer tick
-    g.setColour (vbloom::kInkPrimary);
-    g.drawLine (cx + std::sin (angle) * (capR * 0.48f), cy - std::cos (angle) * (capR * 0.48f),
-                cx + std::sin (angle) * (capR * 0.90f), cy - std::cos (angle) * (capR * 0.90f), 2.0f);
+    // 3. CNC-chamfered anodized aluminum outer skirt with subtle knurling
+    {
+        juce::ColourGradient skirtGrad (juce::Colour (0xFF3E3E52), cx - skirtR * 0.7f, cy - skirtR * 0.7f,
+                                        juce::Colour (0xFF12121A), cx + skirtR * 0.8f, cy + skirtR * 0.8f, false);
+        g.setGradientFill (skirtGrad);
+        g.fillEllipse (cx - skirtR, cy - skirtR, skirtR * 2.0f, skirtR * 2.0f);
 
-    // Clean numeric readout inside cap
-    g.setFont (makeMonoFont (capR >= 22.0f ? 10.0f : 8.5f, false));
-    g.setColour (vbloom::kInkPrimary);
+        // Subtle machined knurl flutes around the skirt perimeter
+        if (isLarge)
+        {
+            constexpr int kFlutes = 16;
+            for (int f = 0; f < kFlutes; ++f)
+            {
+                const float fa = angle + static_cast<float> (f) * (juce::MathConstants<float>::twoPi / static_cast<float> (kFlutes));
+                g.setColour (juce::Colour (0x330A0A10));
+                g.drawLine (cx + std::sin (fa) * (skirtR - 2.6f), cy - std::cos (fa) * (skirtR - 2.6f),
+                            cx + std::sin (fa) * (skirtR - 0.5f), cy - std::cos (fa) * (skirtR - 0.5f), 1.4f);
+            }
+        }
+    }
+
+    // 4. Concave brushed top cap with fine specular bevel rim
+    const float capR = skirtR - (isLarge ? 3.5f : 2.2f);
+    {
+        juce::ColourGradient capGrad (juce::Colour (0xFF2B2B39), cx - capR * 0.6f, cy - capR * 0.6f,
+                                      juce::Colour (0xFF171721), cx + capR * 0.7f, cy + capR * 0.7f, false);
+        g.setGradientFill (capGrad);
+        g.fillEllipse (cx - capR, cy - capR, capR * 2.0f, capR * 2.0f);
+
+        // Crisp top-left specular highlight arc
+        juce::Path specRim;
+        specRim.addCentredArc (cx, cy, capR - 0.5f, capR - 0.5f, 0.0f, -2.5f, 0.6f, true);
+        g.setColour (hovered ? accentCol.withAlpha (0.75f) : vbloom::kInkPrimary.withAlpha (0.24f));
+        g.strokePath (specRim, juce::PathStrokeType (1.1f));
+
+        g.setColour (juce::Colour (0xAA0A0A10));
+        g.drawEllipse (cx - skirtR, cy - skirtR, skirtR * 2.0f, skirtR * 2.0f, 1.0f);
+    }
+
+    // 5. Milled recessed indicator capsule (tapered gold/blue pointer groove)
+    {
+        const float sinA = std::sin (angle);
+        const float cosA = -std::cos (angle);
+        const float p0 = capR * 0.42f;
+        const float p1 = capR * 0.90f;
+
+        // Dark milled recess shadow
+        g.setColour (juce::Colour (0xCC09090E));
+        g.drawLine (cx + sinA * p0, cy + cosA * p0, cx + sinA * p1, cy + cosA * p1, isLarge ? 4.4f : 3.2f);
+        // Illuminated matte lacquer inlay inside milled groove
+        g.setColour (hovered ? vbloom::kInkPrimary : accentCol);
+        g.drawLine (cx + sinA * (p0 + 0.6f), cy + cosA * (p0 + 0.6f),
+                    cx + sinA * (p1 - 0.4f), cy + cosA * (p1 - 0.4f), isLarge ? 2.4f : 1.8f);
+    }
+
+    // 6. Clean numeric readout centered inside cap
+    g.setFont (makeMonoFont (isLarge ? 10.2f : 8.4f, true));
+    g.setColour (vbloom::kInkPrimary.withAlpha (0.92f));
     const juce::String valueText = slider.getTextFromValue (slider.getValue());
     g.drawFittedText (valueText,
-                      juce::Rectangle<int> (juce::roundToInt (cx - capR + 3.0f), juce::roundToInt (cy - 7.0f),
-                                            juce::roundToInt ((capR - 3.0f) * 2.0f), 14),
+                      juce::Rectangle<int> (juce::roundToInt (cx - capR + 4.0f), juce::roundToInt (cy - 7.0f),
+                                            juce::roundToInt ((capR - 4.0f) * 2.0f), 14),
                       juce::Justification::centred, 1);
 }
 
@@ -351,26 +328,36 @@ void SunlitParchmentLookAndFeel::drawToggleButton (juce::Graphics& g,
     }
 
     const bool isBluePill = static_cast<bool> (button.getProperties().getWithDefault ("bluePill", false));
-    const juce::Colour accent = isBluePill ? vbloom::kCrystalBlue : vbloom::kSunlitGold;
+    const bool isRosePill = static_cast<bool> (button.getProperties().getWithDefault ("rosePill", false));
+    const juce::Colour accent = isBluePill ? vbloom::kCrystalBlue : (isRosePill ? vbloom::kSakuraRose : vbloom::kSunlitGold);
 
-    if (on)
+    auto rf = b.toFloat().reduced (0.75f);
+    const float rad = 5.0f;
+
+    // Tactile machined hardware rocker key with embedded illuminated LED bar
+    juce::ColourGradient keyGrad (on ? juce::Colour (0xFF2E2E3E) : (shouldDrawButtonAsHighlighted ? juce::Colour (0xFF282836) : juce::Colour (0xFF20202C)),
+                                  rf.getX(), rf.getY(),
+                                  juce::Colour (0xFF13131B), rf.getX(), rf.getBottom(), false);
+    g.setGradientFill (keyGrad);
+    g.fillRoundedRectangle (rf, rad);
+
+    g.setColour (on ? accent : (shouldDrawButtonAsHighlighted ? vbloom::kBorderDark.brighter (0.25f) : vbloom::kBorderDark));
+    g.drawRoundedRectangle (rf, rad, on ? 1.5f : 1.15f);
+
+    // Embedded top hardware LED slit (lights up crisp Kanagawa blue / rose / gold when latched)
+    if (b.getHeight() >= 24)
     {
-        drawSteppedWindow (g, b, accent, accent, accent, accent);
-        g.setColour (vbloom::kScreenWell);
-    }
-    else
-    {
-        drawSteppedWindow (g, b,
-                           shouldDrawButtonAsHighlighted ? vbloom::kBevelLight : vbloom::kParchment,
-                           isBluePill ? vbloom::kCrystalBlue : (shouldDrawButtonAsHighlighted ? accent : vbloom::kBorderDark),
-                           vbloom::kBevelLight,
-                           vbloom::kBorderDark);
-        g.setColour (isBluePill ? vbloom::kCrystalBlue : (shouldDrawButtonAsHighlighted ? vbloom::kInkPrimary : vbloom::kInkMuted));
+        const float ledW = std::min (24.0f, rf.getWidth() * 0.35f);
+        g.setColour (on ? accent : vbloom::kBorderMid);
+        g.fillRoundedRectangle (rf.getCentreX() - ledW * 0.5f, rf.getY() + 4.0f, ledW, 2.5f, 1.2f);
     }
 
-    auto font = makeMonoFont (10.5f, false);
+    auto font = makeMonoFont (9.6f, true);
     g.setFont (font);
-    g.drawFittedText (button.getButtonText().toLowerCase(), b.reduced (4, 0), juce::Justification::centred, 1);
+    g.setColour (on ? accent : (shouldDrawButtonAsHighlighted ? vbloom::kInkPrimary : vbloom::kInkMuted));
+    g.drawFittedText (button.getButtonText().toUpperCase(),
+                      b.withTrimmedTop (b.getHeight() >= 24 ? 5 : 0).reduced (4, 0),
+                      juce::Justification::centred, 1);
 }
 
 void SunlitParchmentLookAndFeel::drawButtonBackground (juce::Graphics& g,
@@ -504,6 +491,7 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
     setLookAndFeel (&sunlitLnf);
     setWantsKeyboardFocus (true);
     buildPaperGrainCache();
+    singerPortrait = juce::ImageCache::getFromMemory (BinaryData::singer_portrait_jpg, BinaryData::singer_portrait_jpgSize);
     addMouseListener (this, true);
 
     // Initialize A/B snapshots from current APVTS state
@@ -609,43 +597,37 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
             audioProcessor.applyPreset (idx);
     };
 
-    // --- Primary Dorothy Bento Dials (Bangla sub-labels strictly in ()) ---
-    setupDial (sagSlider,   sagLabel,   juce::String::fromUTF8 ("sag (\xe0\xa6\xad\xe0\xa6\xbe\xe0\xa6\x9f\xe0\xa6\xbe)"),   0.68,
+    // --- Primary Kanagawa Hardware Dials (Unified Bold English + Bold Bangla in ()) ---
+    setupDial (sagSlider,   sagLabel,   juce::String::fromUTF8 ("SAG (\xe0\xa6\xad\xe0\xa6\xbe\xe0\xa6\x9f\xe0\xa6\xbe)"),   0.68,
                { "SAG", "POWER RAIL", "Dynamic power-rail droop. Loud hits dip pitch and apply soft-knee voltage choking.", "Hold Shift+Drag for 10x fine tune. Open SAG [+] for LR4 Cross-Band Starve.", 1 }, true);
-    setupDial (cloudSlider, cloudLabel, juce::String::fromUTF8 ("cloud (\xe0\xa6\xae\xe0\xa7\x87\xe0\xa6\x98)"),            0.22,
+    setupDial (cloudSlider, cloudLabel, juce::String::fromUTF8 ("CLOUD (\xe0\xa6\xae\xe0\xa7\x87\xe0\xa6\x98)"),            0.22,
                { "CLOUD", "GRANULAR", "Tonal granular halo reading a 1.0s circular buffer locked to musical intervals or MIDI.", "Open CLOUD [+] to latch MIDI Lock and play chords into RESONATE or CLOUD.", 3 }, true);
-    setupDial (driftSlider, driftLabel, juce::String::fromUTF8 ("drift (\xe0\xa6\xa6\xe0\xa7\x8b\xe0\xa6\xb2)"),            0.58,
+    setupDial (driftSlider, driftLabel, juce::String::fromUTF8 ("DRIFT (\xe0\xa6\xa6\xe0\xa7\x8b\xe0\xa6\xb2)"),            0.58,
                { "DRIFT", "TAPE WOW", "Slow tape capstan wow & flutter modulating both main delay and Cloud grain heads.", "Open DRIFT [+] to engage DIM Mode I/II for Dimension-D BBD widening.", 4 }, true);
-    setupDial (murkSlider,  murkLabel,  juce::String::fromUTF8 ("murk (\xe0\xa6\x9b\xe0\xa6\xbe\xe0\xa7\x9f\xe0\xa6\xbe)"), 0.62,
+    setupDial (murkSlider,  murkLabel,  juce::String::fromUTF8 ("MURK (\xe0\xa6\x9b\xe0\xa6\xbe\xe0\xa7\x9f\xe0\xa6\xbe)"), 0.62,
                { "MURK", "SAT + LPF", "Warm asymmetric tape saturation linked to a dark resonant 12/24 dB low-pass filter.", "When Cross-Band Starve is active, low hits bloom even-order harmonics here.", 5 }, true);
 
-    sagSlider.getProperties().set ("heroDial", true);
+    cloudSlider.getProperties().set ("blueAccent", true);
+    driftSlider.getProperties().set ("blueAccent", true);
 
-    setupDrawerButton (sagDrawerBtn,      ActiveDrawer::Sag,      { "SAG BAY", "STAGE 01", "Calibrate Input Gain, Attack/Release, Pitch, Choke, Power Mode, and LR4 Cross-Band Starve.", "Peach ring = active; Blue ring = special mode (Diode Glue / Tube Bloom / Cross-Band Starve).", 1 });
+    setupDrawerButton (sagDrawerBtn,      ActiveDrawer::Sag,      { "SAG BAY", "STAGE 01", "Calibrate Input Gain, Attack/Release, Pitch, Choke, Power Mode, and LR4 Cross-Band Starve.", "Green LED = active; Gold LED = special mode (Diode Glue / Tube Bloom / Cross-Band Starve).", 1 });
     setupDrawerButton (cloudDrawerBtn,    ActiveDrawer::Cloud,    { "CLOUD BAY", "STAGE 03", "Shape Grain Size, Density, Scatter, Smear, Skip, Engine Mode, Vintage 10, and MIDI Lock.", "Route a MIDI track to VOLTAGE BLOOM and latch MIDI for sympathetic chords.", 3 });
     setupDrawerButton (driftDrawerBtn,    ActiveDrawer::Drift,    { "DRIFT BAY", "STAGE 04", "Fine-tune Wow/Flutter rates, L/R Phase Offset, and Dimension-D BBD chorus.", "Set Phase to 120-180 deg for wide stereo tape swimming.", 4 });
     setupDrawerButton (murkDrawerBtn,     ActiveDrawer::Murk,     { "MURK BAY", "STAGE 05", "Dial Cutoff, Resonance Q, Drive, Grit, L/R Offset, Tape Bias, Wear, and 12/24 dB Slope.", "Under-bias (<40%) gets crispy; over-bias (>65%) gets thick and dark.", 5 });
     setupDrawerButton (feedbackDrawerBtn, ActiveDrawer::Feedback, { "FEEDBACK & PRE-ECHO", "STAGE 06", "Configure Delay Tap, Amount, Ping-Pong, loop HPF/LPF haze, and Magnetic Print-Through Pre-Echo.", "Enable MIX (120ms) in header, then raise PRE-BLEED for smeared pre-echoes.", 6 });
-    setupDrawerButton (halfTimeDrawerBtn, ActiveDrawer::HalfTime, { "HALF-TIME & SCRATCH", "STAGE 02", "Control Speed Ratio, Glide, Reel Brake/Mass, Reverse, and Ableton Vinyl Scratch.", "Click & drag the center halftone tape to audition manual scratching live.", 2 });
+    setupDrawerButton (halfTimeDrawerBtn, ActiveDrawer::HalfTime, { "HALF-TIME & SCRATCH", "STAGE 02", "Control Speed Ratio, Glide, Reel Brake/Mass, Reverse, and Ableton Vinyl Scratch.", "Click & drag the center portrait stage to audition manual scratching live.", 2 });
 
-    // --- Bottom-Left Solid Peach Utility Card (mix, fbk, out) ---
-    setupDial (mixSlider,      mixLabel,      juce::String::fromUTF8 ("mix (\xe0\xa6\xae\xe0\xa6\xbf\xe0\xa6\xb6\xe0\xa7\x8d\xe0\xa6\xb0\xe0\xa6\xa3)"), 0.85,
+    // --- Bottom Master Bus Strip (MIX, FBK, OUT) ---
+    setupDial (mixSlider,      mixLabel,      juce::String::fromUTF8 ("MIX (\xe0\xa6\xae\xe0\xa6\xbf\xe0\xa6\xb6\xe0\xa7\x8d\xe0\xa6\xb0\xe0\xa6\xa3)"), 0.85,
                { "MASTER MIX", "MASTER", "Global parallel dry/wet blend across the entire Voltage Bloom signal chain.", "Click the padlock beside MIX to keep your wet/dry ratio locked across presets.", 7 }, false);
-    setupDial (feedbackSlider, feedbackLabel, juce::String::fromUTF8 ("fbk (\xe0\xa6\xaa\xe0\xa7\x8d\xe0\xa6\xb0\xe0\xa6\xa4\xe0\xa6\xbf\xe0\xa6\xa7\xe0\xa7\x8d\xe0\xa6\xac\xe0\xa6\xa8\xe0\xa6\xbf)"), 0.24,
+    setupDial (feedbackSlider, feedbackLabel, juce::String::fromUTF8 ("FBK (\xe0\xa6\xaa\xe0\xa7\x8d\xe0\xa6\xb0\xe0\xa6\xa4\xe0\xa6\xbf\xe0\xa6\xa7\xe0\xa7\x8d\xe0\xa6\xac\xe0\xa6\xa8\xe0\xa6\xbf)"), 0.24,
                { "FEEDBACK", "LOOP", "Feeds band-limited processed audio back before the Cloud and Murk stages.", "Combine with Ping-Pong and Cloud RESONATE for wide self-blooming tails.", 6 }, false);
-    setupDial (outputSlider,   outputLabel,   juce::String::fromUTF8 ("out (\xe0\xa6\xae\xe0\xa6\xbe\xe0\xa6\xa4\xe0\xa7\x8d\xe0\xa6\xb0\xe0\xa6\xbe)"), 0.00,
+    setupDial (outputSlider,   outputLabel,   juce::String::fromUTF8 ("OUT (\xe0\xa6\xae\xe0\xa6\xbe\xe0\xa6\xa4\xe0\xa7\x8d\xe0\xa6\xb0\xe0\xa6\xbe)"), 0.00,
                { "OUTPUT TRIM", "MASTER", "Final output level (-18 to +12 dB) feeding the -0.5 dBFS soft safety limiter.", "Click the padlock beside OUT to preserve output gain while browsing presets.", 7 }, false);
 
-    mixSlider.getProperties().set ("peachCard", true);
-    mixLabel.getProperties().set ("peachCard", true);
-    feedbackSlider.getProperties().set ("peachCard", true);
-    feedbackLabel.getProperties().set ("peachCard", true);
-    outputSlider.getProperties().set ("peachCard", true);
-    outputLabel.getProperties().set ("peachCard", true);
-    mixLockBtn.getProperties().set ("peachCard", true);
-    outLockBtn.getProperties().set ("peachCard", true);
-    feedbackDrawerBtn.getProperties().set ("peachCard", true);
+    mixSlider.getProperties().set ("blueAccent", true);
     halfTimeButton.getProperties().set ("bluePill", true);
+    scratchButton.getProperties().set ("rosePill", true);
 
     mixLockBtn.setClickingTogglesState (true);
     mixLockBtn.onClick = [this] { audioProcessor.setLockMix (mixLockBtn.getToggleState()); };
@@ -1469,129 +1451,132 @@ void VoltageBloomContent::timerCallback()
 
 void VoltageBloomContent::resized()
 {
-    constexpr int pad = 10;
-    constexpr int gap = 8;
+    constexpr int pad = 14;
+    constexpr int gap = 10;
 
-    // Compact Dorothy Top Utility Bar (y = 7..29)
-    bpmTitleLabel.setBounds  (148, 8, 24, 20);
-    bpmValueEditor.setBounds (174, 8, 44, 20);
-    hostBpmButton.setBounds  (222, 8, 42, 20);
-    latencyModeBtn.setBounds (268, 8, 38, 20);
-    slotABtn.setBounds       (312, 8, 20, 20);
-    slotBBtn.setBounds       (334, 8, 20, 20);
+    // --- Top Console Header Rail (940 x 40) ---
+    bpmTitleLabel.setBounds  (212, 10, 26, 22);
+    bpmValueEditor.setBounds (240, 10, 48, 22);
+    hostBpmButton.setBounds  (292, 10, 46, 22);
+    latencyModeBtn.setBounds (342, 10, 44, 22);
+    slotABtn.setBounds       (392, 10, 22, 22);
+    slotBBtn.setBounds       (416, 10, 22, 22);
 
     int rx = kBaseWidth - pad;
-    infoToggleBtn.setBounds (rx - 44, 8, 44, 20); rx -= 48;
-    zoomBtn.setBounds       (rx - 40, 8, 40, 20); rx -= 44;
-    loadPresetBtn.setBounds (rx - 32, 8, 32, 20); rx -= 36;
-    savePresetBtn.setBounds (rx - 32, 8, 32, 20); rx -= 36;
-    nextPresetBtn.setBounds (rx - 18, 8, 18, 20); rx -= 20;
-    presetBox.setBounds     (rx - 138, 8, 138, 20); rx -= 140;
-    prevPresetBtn.setBounds (rx - 18, 8, 18, 20);
+    infoToggleBtn.setBounds (rx - 58, 10, 58, 22); rx -= 62;
+    zoomBtn.setBounds       (rx - 44, 10, 44, 22); rx -= 48;
+    loadPresetBtn.setBounds (rx - 38, 10, 38, 22); rx -= 42;
+    savePresetBtn.setBounds (rx - 38, 10, 38, 22); rx -= 44;
+    nextPresetBtn.setBounds (rx - 20, 10, 20, 22); rx -= 22;
+    presetBox.setBounds     (rx - 156, 10, 156, 22); rx -= 158;
+    prevPresetBtn.setBounds (rx - 20, 10, 20, 22);
 
     // =========================================================================
-    // DOROTHY 3-COLUMN BENTO GRID (y = 38 .. 404, 366 px tall)
+    // FLAGSHIP 940x524 KANAGAWA STUDIO CONSOLE LAYOUT
     // =========================================================================
-    const int topY = 38;
+    const int topY  = 48;
     const int col1X = pad;
-    const int col1W = 224;
-    const int col2X = col1X + col1W + gap; // 242
-    const int col2W = 296;
-    const int col3X = col2X + col2W + gap; // 546
-    const int col3W = kBaseWidth - col3X - pad; // 224
+    const int col1W = 278;
+    const int col2X = col1X + col1W + gap; // 302
+    const int col2W = 336;
+    const int col3X = col2X + col2W + gap; // 648
+    const int col3W = kBaseWidth - col3X - pad; // 278
 
-    deckArea = juce::Rectangle<int> (pad, topY, kBaseWidth - pad * 2, 366);
+    const int mainH = 374;
+    deckArea = juce::Rectangle<int> (pad, topY, kBaseWidth - pad * 2, mainH + 92);
 
-    // --- LEFT COLUMN ---
-    sagCardArea   = juce::Rectangle<int> (col1X, topY, col1W, 148);
-    murkCardArea  = juce::Rectangle<int> (col1X, sagCardArea.getBottom() + gap, col1W, 102);
-    peachCardArea = juce::Rectangle<int> (col1X, murkCardArea.getBottom() + gap, col1W, 100);
+    // --- LEFT STAGE: SAG (top) & MURK (bottom) ---
+    sagCardArea  = juce::Rectangle<int> (col1X, topY, col1W, 182);
+    murkCardArea = juce::Rectangle<int> (col1X, sagCardArea.getBottom() + gap, col1W, 182);
 
-    // SAG Hero Card (large Dorothy morph-style silver dial on left, readout on right)
-    sagLabel.setBounds     (sagCardArea.getX() + 10, sagCardArea.getY() + 8, 136, 18);
-    sagDrawerBtn.setBounds (sagCardArea.getRight() - 42, sagCardArea.getY() + 8, 22, 16);
-    sagSlider.setBounds    (sagCardArea.getX() + 14, sagCardArea.getY() + 34, 96, 96);
+    sagLabel.setBounds     (sagCardArea.getX() + 12, sagCardArea.getY() + 10, 168, 20);
+    sagDrawerBtn.setBounds (sagCardArea.getRight() - 42, sagCardArea.getY() + 10, 26, 18);
+    sagSlider.setBounds    (sagCardArea.getX() + 16, sagCardArea.getY() + 44, 112, 112);
 
-    // MURK Card
-    murkLabel.setBounds     (murkCardArea.getX() + 10, murkCardArea.getY() + 7, 136, 18);
-    murkDrawerBtn.setBounds (murkCardArea.getRight() - 42, murkCardArea.getY() + 7, 22, 16);
-    murkSlider.setBounds    (murkCardArea.getX() + 16, murkCardArea.getY() + 30, 62, 62);
+    murkLabel.setBounds     (murkCardArea.getX() + 12, murkCardArea.getY() + 10, 168, 20);
+    murkDrawerBtn.setBounds (murkCardArea.getRight() - 42, murkCardArea.getY() + 10, 26, 18);
+    murkSlider.setBounds    (murkCardArea.getX() + 18, murkCardArea.getY() + 46, 104, 104);
 
-    // Bottom-Left Solid Warm Peach Utility Card (mix, fbk, out)
-    {
-        const int slotW = peachCardArea.getWidth() / 3;
-        const int py = peachCardArea.getY();
-        const int dialSz = 44;
-
-        auto placePeachDial = [&] (int idx, PixelKnob& s, juce::Label& l)
-        {
-            const int cx = peachCardArea.getX() + idx * slotW + slotW / 2;
-            s.setBounds (cx - dialSz / 2, py + 24, dialSz, dialSz);
-            l.setBounds (cx - slotW / 2 - 4, py + 72, slotW + 8, 18);
-        };
-
-        placePeachDial (0, mixSlider,      mixLabel);
-        placePeachDial (1, feedbackSlider, feedbackLabel);
-        placePeachDial (2, outputSlider,   outputLabel);
-
-        mixLockBtn.setBounds        (peachCardArea.getX() + 0 * slotW + slotW / 2 - 9, py + 5, 18, 15);
-        feedbackDrawerBtn.setBounds (peachCardArea.getX() + 1 * slotW + slotW / 2 - 11, py + 5, 22, 15);
-        outLockBtn.setBounds        (peachCardArea.getX() + 2 * slotW + slotW / 2 - 9, py + 5, 18, 15);
-    }
-
-    // --- CENTER COLUMN: HERO HALFTONE DOT-MATRIX VISUALIZER ---
-    lcdArea = juce::Rectangle<int> (col2X, topY, col2W, 366);
+    // --- CENTER SHOWCASE: BENGALI SINGER KANAGAWA PORTRAIT STAGE (336 x 374) ---
+    lcdArea = juce::Rectangle<int> (col2X, topY, col2W, mainH);
     rebuildLcdGridCache();
 
-    // Interactive scratch & freeze hitboxes on the center halftone canvas
-    leftReelHit   = juce::Rectangle<int> (lcdArea.getX() + 40,  lcdArea.getY() + 90, 110, 150);
-    rightReelHit  = juce::Rectangle<int> (lcdArea.getX() + 148, lcdArea.getY() + 110, 110, 150);
-    tapeRibbonHit = juce::Rectangle<int> (lcdArea.getX() + 60,  lcdArea.getY() + 260, 176, 80);
+    // Direct manipulation over the portrait stage (drag upper/mid to scratch, click bottom caption to freeze)
+    leftReelHit   = juce::Rectangle<int> (lcdArea.getX() + 16,  lcdArea.getY() + 16, 152, 280);
+    rightReelHit  = juce::Rectangle<int> (lcdArea.getX() + 168, lcdArea.getY() + 16, 152, 280);
+    tapeRibbonHit = juce::Rectangle<int> (lcdArea.getX() + 16,  lcdArea.getBottom() - 62, 304, 48);
 
-    // --- RIGHT COLUMN ---
-    cloudCardArea = juce::Rectangle<int> (col3X, topY, 116, 114);
-    modeCardArea  = juce::Rectangle<int> (cloudCardArea.getRight() + gap, topY, col3W - 116 - gap, 114);
-    driftCardArea = juce::Rectangle<int> (col3X, cloudCardArea.getBottom() + gap, col3W, 108);
-    telemetryArea = juce::Rectangle<int> (col3X, driftCardArea.getBottom() + gap, col3W, 128);
+    // --- RIGHT STAGE: CLOUD+DRIFT (top), TRANSPORT (mid), METERS (bottom) ---
+    cloudCardArea = juce::Rectangle<int> (col3X, topY, col3W, 182);
+    modeCardArea  = juce::Rectangle<int> (col3X, cloudCardArea.getBottom() + gap, col3W, 82);
+    telemetryArea = juce::Rectangle<int> (col3X, modeCardArea.getBottom() + gap, col3W, 90);
+    driftCardArea = cloudCardArea; // shared dual-modulation deck
 
-    // CLOUD Card (top-left of right column)
-    cloudLabel.setBounds     (cloudCardArea.getX() + 4, cloudCardArea.getY() + 7, 88, 18);
-    cloudDrawerBtn.setBounds (cloudCardArea.getRight() - 26, cloudCardArea.getY() + 7, 20, 16);
-    cloudSlider.setBounds    (cloudCardArea.getCentreX() - 32, cloudCardArea.getY() + 34, 64, 64);
+    // CLOUD (left half of R1) & DRIFT (right half of R1)
+    {
+        const int halfW = cloudCardArea.getWidth() / 2;
+        const int c1 = cloudCardArea.getX() + halfW / 2;
+        const int c2 = cloudCardArea.getX() + halfW + halfW / 2;
 
-    // MODES Card (stacked periwinkle & peach pills like Dorothy "voices / modes")
-    halfTimeButton.setBounds    (modeCardArea.getX() + 8, modeCardArea.getY() + 10, modeCardArea.getWidth() - 16, 34);
-    scratchButton.setBounds     (modeCardArea.getX() + 8, modeCardArea.getY() + 50, modeCardArea.getWidth() - 16, 34);
-    halfTimeDrawerBtn.setBounds (modeCardArea.getCentreX() - 18, modeCardArea.getBottom() - 22, 36, 16);
+        cloudLabel.setBounds     (c1 - 66, cloudCardArea.getY() + 10, 132, 20);
+        cloudSlider.setBounds    (c1 - 44, cloudCardArea.getY() + 34, 88, 88);
+        cloudDrawerBtn.setBounds (c1 - 14, cloudCardArea.getY() + 126, 28, 17);
 
-    // DRIFT Card
-    driftLabel.setBounds     (driftCardArea.getX() + 10, driftCardArea.getY() + 7, 136, 18);
-    driftDrawerBtn.setBounds (driftCardArea.getRight() - 42, driftCardArea.getY() + 7, 22, 16);
-    driftSlider.setBounds    (driftCardArea.getX() + 16, driftCardArea.getY() + 32, 62, 62);
+        driftLabel.setBounds     (c2 - 66, cloudCardArea.getY() + 10, 132, 20);
+        driftSlider.setBounds    (c2 - 44, cloudCardArea.getY() + 34, 88, 88);
+        driftDrawerBtn.setBounds (c2 - 14, cloudCardArea.getY() + 126, 28, 17);
+    }
 
-    // Clickable meter hitboxes inside bottom-right telemetry card
-    outBarHit = juce::Rectangle<int> (telemetryArea.getX() + 12, telemetryArea.getY() + 26, 48, 92);
-    sagBarHit = juce::Rectangle<int> (telemetryArea.getX() + 66, telemetryArea.getY() + 26, 48, 92);
-    mixBarHit = juce::Rectangle<int> (telemetryArea.getX() + 120, telemetryArea.getY() + 26, 94, 92);
+    // TRANSPORT Hardware Rocker Keys (HALF-TIME, SCRATCH + [+] drawer)
+    halfTimeButton.setBounds    (modeCardArea.getX() + 12, modeCardArea.getY() + 24, 108, 42);
+    scratchButton.setBounds     (modeCardArea.getX() + 128, modeCardArea.getY() + 24, 100, 42);
+    halfTimeDrawerBtn.setBounds (modeCardArea.getRight() - 40, modeCardArea.getY() + 35, 28, 20);
 
-    // --- EXPANDABLE BOTTOM CALIBRATION DRAWER (only visible when a [+] is toggled) ---
-    drawerArea = juce::Rectangle<int> (pad, deckArea.getBottom() + gap, kBaseWidth - pad * 2, 164);
+    // Clickable meter hitboxes inside telemetry card
+    outBarHit = juce::Rectangle<int> (telemetryArea.getX() + 10, telemetryArea.getY() + 22, telemetryArea.getWidth() - 20, 26);
+    sagBarHit = juce::Rectangle<int> (telemetryArea.getX() + 10, telemetryArea.getY() + 50, telemetryArea.getWidth() - 20, 26);
+    mixBarHit = juce::Rectangle<int> (0, 0, 0, 0);
+
+    // --- FULL-WIDTH BOTTOM MASTER BUS STRIP (912 x 80) ---
+    peachCardArea = juce::Rectangle<int> (pad, topY + mainH + gap, kBaseWidth - pad * 2, 80);
+    {
+        const int my = peachCardArea.getY();
+        const int dialSz = 56;
+
+        // MIX (left)
+        mixSlider.setBounds  (peachCardArea.getX() + 20, my + 12, dialSz, dialSz);
+        mixLabel.setBounds   (peachCardArea.getX() + 78, my + 18, 114, 20);
+        mixLockBtn.setBounds (peachCardArea.getX() + 82, my + 44, 22, 18);
+
+        // FBK (center-left)
+        feedbackSlider.setBounds    (peachCardArea.getX() + 216, my + 12, dialSz, dialSz);
+        feedbackLabel.setBounds     (peachCardArea.getX() + 274, my + 18, 134, 20);
+        feedbackDrawerBtn.setBounds (peachCardArea.getX() + 278, my + 44, 28, 18);
+
+        // OUT (center)
+        outputSlider.setBounds (peachCardArea.getX() + 430, my + 12, dialSz, dialSz);
+        outputLabel.setBounds  (peachCardArea.getX() + 488, my + 18, 114, 20);
+        outLockBtn.setBounds   (peachCardArea.getX() + 492, my + 44, 22, 18);
+    }
+
+    // --- EXPANDABLE BOTTOM CALIBRATION DRAWER (912 x 166, hidden when collapsed) ---
+    drawerArea = juce::Rectangle<int> (pad, peachCardArea.getBottom() + gap, kBaseWidth - pad * 2, 166);
 
     // --- RIGHT-SIDE DYNAMIC INSPECTOR PANEL ---
-    inspectorArea = juce::Rectangle<int> (kBaseWidth + 4, 8, kInspectorWidth - 14, getLogicalHeight() - 16);
+    inspectorArea = juce::Rectangle<int> (kBaseWidth + 4, 10, kInspectorWidth - 16, getLogicalHeight() - 20);
 
-    const int dX  = drawerArea.getX() + 12;
-    const int dY1 = drawerArea.getY() + 22;
+    const int dX  = drawerArea.getX() + 14;
+    const int dY1 = drawerArea.getY() + 24;
     const int dY2 = dY1 + 68;
-    const int dW  = drawerArea.getWidth() - 24;
-    const int dDial = 44;
+    const int dW  = drawerArea.getWidth() - 28;
+    const int dDial = 46;
 
     auto placeRowDial = [&] (int y, int idx, int totalCols, PixelKnob& s, juce::Label& l)
     {
         const int slotW = dW / totalCols;
         const int cx = dX + idx * slotW + slotW / 2;
         s.setBounds (cx - dDial / 2, y, dDial, dDial);
-        l.setBounds (cx - 42, y + dDial + 1, 84, 14);
+        l.setBounds (cx - 46, y + dDial + 1, 92, 14);
     };
 
     // Drawer 1: SAG
@@ -1605,8 +1590,8 @@ void VoltageBloomContent::resized()
     {
         const int slotW = dW / 3;
         const int c0 = dX + 0 * slotW + slotW / 2;
-        sagPowerBox.setBounds   (c0 - 58, dY2 + 10, 116, 24);
-        sagPowerLabel.setBounds (c0 - 44, dY2 + dDial + 1, 88, 14);
+        sagPowerBox.setBounds   (c0 - 66, dY2 + 10, 132, 24);
+        sagPowerLabel.setBounds (c0 - 48, dY2 + dDial + 1, 96, 14);
     }
     placeRowDial (dY2, 1, 3, sagSplitSlider,  sagSplitLabel);
     placeRowDial (dY2, 2, 3, sagStarveSlider, sagStarveLabel);
@@ -1623,22 +1608,22 @@ void VoltageBloomContent::resized()
     {
         const int slotW = dW / 6;
         const int c1 = dX + 1 * slotW + slotW / 2;
-        cloudIntervalBox.setBounds   (c1 - 54, dY2 + 10, 108, 24);
-        cloudIntervalLabel.setBounds (c1 - 44, dY2 + dDial + 1, 88, 14);
+        cloudIntervalBox.setBounds   (c1 - 58, dY2 + 10, 116, 24);
+        cloudIntervalLabel.setBounds (c1 - 46, dY2 + dDial + 1, 92, 14);
 
         const int c2 = dX + 2 * slotW + slotW / 2;
-        cloudEngineBox.setBounds   (c2 - 48, dY2 + 10, 96, 24);
-        cloudEngineLabel.setBounds (c2 - 44, dY2 + dDial + 1, 88, 14);
+        cloudEngineBox.setBounds   (c2 - 54, dY2 + 10, 108, 24);
+        cloudEngineLabel.setBounds (c2 - 46, dY2 + dDial + 1, 92, 14);
 
         const int c3 = dX + 3 * slotW + slotW / 2;
-        cloudBitBox.setBounds   (c3 - 48, dY2 + 10, 96, 24);
-        cloudBitLabel.setBounds (c3 - 44, dY2 + dDial + 1, 88, 14);
+        cloudBitBox.setBounds   (c3 - 52, dY2 + 10, 104, 24);
+        cloudBitLabel.setBounds (c3 - 46, dY2 + dDial + 1, 92, 14);
 
         const int c4 = dX + 4 * slotW + slotW / 2;
-        cloudMidiLockButton.setBounds (c4 - 40, dY2 + 8, 80, 26);
+        cloudMidiLockButton.setBounds (c4 - 44, dY2 + 8, 88, 28);
 
         const int c5 = dX + 5 * slotW + slotW / 2;
-        cloudFreezeButton.setBounds (c5 - 42, dY2 + 8, 84, 26);
+        cloudFreezeButton.setBounds (c5 - 46, dY2 + 8, 92, 28);
     }
 
     // Drawer 3: DRIFT
@@ -1652,8 +1637,8 @@ void VoltageBloomContent::resized()
     {
         const int slotW = dW / 7;
         const int cx = dX + 6 * slotW + slotW / 2;
-        driftDimBox.setBounds   (cx - 40, dYMid + 10, 80, 24);
-        driftDimLabel.setBounds (cx - 40, dYMid + dDial + 1, 80, 14);
+        driftDimBox.setBounds   (cx - 44, dYMid + 10, 88, 24);
+        driftDimLabel.setBounds (cx - 44, dYMid + dDial + 1, 88, 14);
     }
 
     // Drawer 4: MURK
@@ -1669,8 +1654,8 @@ void VoltageBloomContent::resized()
     {
         const int slotW = dW / 5;
         const int c4 = dX + 4 * slotW + slotW / 2;
-        murkSlopeBox.setBounds   (c4 - 44, dY2 + 10, 88, 24);
-        murkSlopeLabel.setBounds (c4 - 40, dY2 + dDial + 1, 80, 14);
+        murkSlopeBox.setBounds   (c4 - 48, dY2 + 10, 96, 24);
+        murkSlopeLabel.setBounds (c4 - 44, dY2 + dDial + 1, 88, 14);
     }
 
     // Drawer 5: FEEDBACK & PRINT-THROUGH
@@ -1685,7 +1670,7 @@ void VoltageBloomContent::resized()
     {
         const int slotW = dW / 3;
         const int c2 = dX + 2 * slotW + slotW / 2;
-        fbPingPongButton.setBounds (c2 - 52, dY2 + 8, 104, 28);
+        fbPingPongButton.setBounds (c2 - 58, dY2 + 8, 116, 28);
     }
 
     // Drawer 6: HALF-TIME, BRAKE & VINYL SCRATCH
@@ -1693,8 +1678,8 @@ void VoltageBloomContent::resized()
     {
         const int slotW = dW / 7;
         const int c1 = dX + 1 * slotW + slotW / 2;
-        halfTimeRatioBox.setBounds   (c1 - 38, dY1 + 10, 76, 24);
-        halfTimeRatioLabel.setBounds (c1 - 38, dY1 + dDial + 1, 76, 14);
+        halfTimeRatioBox.setBounds   (c1 - 42, dY1 + 10, 84, 24);
+        halfTimeRatioLabel.setBounds (c1 - 42, dY1 + dDial + 1, 84, 14);
     }
     placeRowDial (dY1, 2, 7, halfTimeWindowSlider, halfTimeWindowLabel);
     placeRowDial (dY1, 3, 7, glideTimeSlider,      glideTimeLabel);
@@ -1702,255 +1687,226 @@ void VoltageBloomContent::resized()
     {
         const int slotW = dW / 7;
         const int c5 = dX + 5 * slotW + slotW / 2;
-        halfTimeReverseButton.setBounds (c5 - 38, dY1 + 8, 76, 26);
+        halfTimeReverseButton.setBounds (c5 - 42, dY1 + 8, 84, 28);
         const int c6 = dX + 6 * slotW + slotW / 2;
-        reelBrakeButton.setBounds       (c6 - 42, dY1 + 8, 84, 26);
+        reelBrakeButton.setBounds       (c6 - 46, dY1 + 8, 92, 28);
     }
 
     placeRowDial (dY2, 0, 5, scratchMixSlider, scratchMixLabel);
     {
         const int slotW = dW / 5;
         const int c1 = dX + 1 * slotW + slotW / 2;
-        scratchPatternBox.setBounds   (c1 - 54, dY2 + 10, 108, 24);
-        scratchPatternLabel.setBounds (c1 - 44, dY2 + dDial + 1, 88, 14);
+        scratchPatternBox.setBounds   (c1 - 58, dY2 + 10, 116, 24);
+        scratchPatternLabel.setBounds (c1 - 48, dY2 + dDial + 1, 96, 14);
 
         const int c2 = dX + 2 * slotW + slotW / 2;
-        scratchSyncBox.setBounds      (c2 - 46, dY2 + 10, 92, 24);
-        scratchSyncLabel.setBounds    (c2 - 40, dY2 + dDial + 1, 80, 14);
+        scratchSyncBox.setBounds      (c2 - 50, dY2 + 10, 100, 24);
+        scratchSyncLabel.setBounds    (c2 - 44, dY2 + dDial + 1, 88, 14);
     }
     placeRowDial (dY2, 3, 5, scratchRateSlider,  scratchRateLabel);
     placeRowDial (dY2, 4, 5, scratchDepthSlider, scratchDepthLabel);
 }
 void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle<int> area) const
 {
-    // Dorothy by Bloops Hero Centerpiece: High-Contrast Halftone Dot-Matrix Visualizer
-    // Renders our 45-degree buried cassette + spinning reels + drifting clouds + audio bloom
-    // as a monochrome silver-white / warm-peach / periwinkle halftone dot matrix on pure black.
-    g.setColour (vbloom::kScreenWell);
-    g.fillRoundedRectangle (area.toFloat(), 6.0f);
+    // Centerpiece Stage: Bespoke Kanagawa Bengali Singer Portrait + Audio-Reactive Studio Overlays
+    SunlitParchmentLookAndFeel::drawSteppedWindow (g, area, vbloom::kScreenWell,
+                                                   vbloom::kBorderDark, vbloom::kBevelLight, vbloom::kInkPrimary);
 
     g.saveState();
+    auto inner = area.toFloat().reduced (3.0f);
     juce::Path clipPath;
-    clipPath.addRoundedRectangle (area.toFloat().reduced (2.0f), 5.0f);
+    clipPath.addRoundedRectangle (inner, 5.0f);
     g.reduceClipRegion (clipPath);
 
-    constexpr int kCell = 7; // Crisp halftone pitch (~41 x 51 dots)
-    const int cols = (area.getWidth() - 8) / kCell;
-    const int rows = (area.getHeight() - 8) / kCell;
-    const float x0 = static_cast<float> (area.getX() + (area.getWidth()  - cols * kCell) / 2);
-    const float y0 = static_cast<float> (area.getY() + (area.getHeight() - rows * kCell) / 2);
-
-    const float cxTape = static_cast<float> (cols) * 0.50f;
-    const float cyTape = static_cast<float> (rows) * 0.56f;
-    const float kInvSqrt2 = 0.70710678f;
-
-    const float wearAmt   = static_cast<float> (murkWearSlider.getValue());
-    const float cloudMix  = static_cast<float> (cloudSlider.getValue());
-    const bool  freezeOn  = cloudFreezeButton.getToggleState();
-    const float audioGlow = std::clamp (smoothedOutPeak * 1.4f, 0.0f, 1.0f);
-
-    for (int r = 0; r < rows; ++r)
+    // 1. Render embedded Bengali singer portrait with subtle DRIFT parallax & SCRATCH shake
+    if (singerPortrait.isValid())
     {
-        const float nr = static_cast<float> (r) / static_cast<float> (std::max (1, rows - 1));
-        for (int c = 0; c < cols; ++c)
+        const float driftAmt = static_cast<float> (driftSlider.getValue());
+        const float driftOffX = smoothedDriftX * (1.2f + driftAmt * 3.0f)
+                              + ((scratchActiveVisual || isDraggingReel) ? (scratchVelocityVisual * 6.0f) : 0.0f);
+        const float driftOffY = smoothedDriftY * (0.8f + driftAmt * 2.0f)
+                              + smoothedSagVisual * 3.5f;
+
+        const float imgBox = static_cast<float> (std::max (area.getWidth(), area.getHeight() - 32)) + 10.0f;
+        const float ix = inner.getCentreX() - imgBox * 0.5f + driftOffX;
+        const float iy = inner.getY() - 6.0f + driftOffY;
+
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (singerPortrait, juce::Rectangle<float> (ix, iy, imgBox, imgBox),
+                     juce::RectanglePlacement::centred | juce::RectanglePlacement::fillDestination);
+    }
+
+    // 2. Subtle SAG power-rail brownout vignette (deepens corners when SAG hits hard)
+    if (smoothedSagVisual > 0.02f)
+    {
+        juce::ColourGradient vig (juce::Colours::transparentBlack, inner.getCentreX(), inner.getCentreY() - 20.0f,
+                                  vbloom::kScreenWell.withAlpha (std::clamp (smoothedSagVisual * 0.58f, 0.0f, 0.55f)),
+                                  inner.getX(), inner.getBottom(), true);
+        g.setGradientFill (vig);
+        g.fillRect (inner);
+    }
+
+    // 3. Subtle CLOUD floating bokeh/grain motes drifting around the portrait
+    const float cloudMix = static_cast<float> (cloudSlider.getValue());
+    if (cloudMix > 0.03f)
+    {
+        for (size_t i = 0; i < sagcloud::ScopeTelemetry::kNumGrains; ++i)
         {
-            const float nc = static_cast<float> (c) / static_cast<float> (std::max (1, cols - 1));
-
-            // 1. Atmospheric halftone sky + drifting soft cloud bands
-            float lum = 0.14f + 0.24f * (1.0f - nr);
-            const float driftPhase = skyCloudOffset * 0.06f;
-            const float cloudWave = std::sin (nc * 6.5f + driftPhase) * std::cos (nr * 4.8f - driftPhase * 0.3f);
-            if (nr < 0.62f && cloudWave > 0.15f)
-                lum += (cloudWave - 0.15f) * 0.52f;
-
-            // Soft moon/halo bloom behind upper-left
-            const float dMoon = std::hypot (nc - 0.22f, nr - 0.20f);
-            if (dMoon < 0.28f)
-                lum += (0.28f - dMoon) * 1.75f;
-
-            // Subtle audio-reactive ripple aura expanding from center
-            const float dCenter = std::hypot (nc - 0.50f, nr - 0.54f);
-            lum += audioGlow * 0.22f * std::max (0.0f, 0.5f + 0.5f * std::sin (dCenter * 22.0f - freezeShimmerPhase * 1.5f));
-
-            bool isPeachTint = false;
-            bool isBlueTint  = false;
-
-            // 2. 45-degree inclined buried cassette monolith in halftone relief
-            const float dx = static_cast<float> (c) - cxTape;
-            const float dy = static_cast<float> (r) - cyTape;
-            const float u  = (dx + dy) * kInvSqrt2; // length axis along 45 deg
-            const float v  = (dy - dx) * kInvSqrt2; // height axis
-
-            const float groundRow = static_cast<float> (rows) * 0.68f
-                                  + std::sin (nc * 7.0f) * 1.8f;
-
-            if (std::abs (u) <= 13.5f && std::abs (v) <= 8.2f && static_cast<float> (r) <= groundRow + 1.5f)
-            {
-                // Cassette outer shell highlight (bright crisp halftone dots)
-                lum = 0.86f;
-                if (std::abs (u) > 12.2f || std::abs (v) > 7.1f)
-                    lum = 0.18f; // crisp dark outline around 45-deg shell
-                else if (v >= -2.5f && v <= 4.0f && std::abs (u) <= 9.6f)
-                {
-                    // Dark recessed cassette window
-                    lum = 0.14f;
-                    if (freezeOn && std::abs (v - 0.8f) < 1.1f)
-                    {
-                        lum = 0.78f;
-                        isBlueTint = true;
-                    }
-
-                    // Dual spinning reels tilted along 45 deg
-                    for (int ri = 0; ri < 2; ++ri)
-                    {
-                        const float rcx = (ri == 0) ? -5.3f : 5.3f;
-                        const float rx = u - rcx;
-                        const float ry = v - 0.8f;
-                        const float rd = std::hypot (rx, ry);
-                        if (rd <= 3.3f)
-                        {
-                            if (rd <= 1.1f)
-                            {
-                                lum = 0.96f;
-                                isPeachTint = true;
-                            }
-                            else
-                            {
-                                const float ang = std::atan2 (ry, rx) - (reelAngle + static_cast<float> (ri) * 0.6f);
-                                const float spoke = std::abs (std::sin (ang * 1.5f));
-                                lum = (spoke > 0.78f) ? 0.92f : 0.28f;
-                                if (isDraggingReel || scratchActiveVisual)
-                                    isPeachTint = true;
-                            }
-                        }
-                    }
-                }
-                else if (v < -4.2f && std::abs (u) < 10.5f)
-                {
-                    // Warm peach cassette label band
-                    lum = 0.76f;
-                    isPeachTint = true;
-                }
-
-                // Weathered cracks across the 45-deg shell (darken or flash peach with wear/sag)
-                const bool crack = (std::abs (u + 8.5f - v * 0.5f) < 0.65f && v < -1.0f)
-                                || (std::abs (u - 6.0f + v * 0.6f) < 0.60f && v < 2.0f);
-                if (crack)
-                {
-                    lum = (wearAmt > 0.15f && smoothedSagVisual > 0.18f) ? 0.95f : 0.08f;
-                    isPeachTint = (wearAmt > 0.15f && smoothedSagVisual > 0.18f);
-                }
-            }
-
-            // 3. Buried wasteland foreground horizon (darker high-contrast halftone earth)
-            if (static_cast<float> (r) > groundRow)
-            {
-                const float depth = (static_cast<float> (r) - groundRow) / static_cast<float> (rows) * 3.0f;
-                lum = std::max (0.06f, 0.36f - depth * 0.32f);
-                if (((c * 7 + r * 3) % 11) == 0)
-                    lum += 0.20f; // subtle rubble texture dots
-            }
-
-            // 4. Subtle peach/periwinkle bloom tint from live SAG & CLOUD
-            if (! isPeachTint && ! isBlueTint)
-            {
-                if (smoothedSagVisual > 0.15f && nr > 0.50f && ((c + r) & 3) == 0)
-                    isPeachTint = true;
-                else if (cloudMix > 0.25f && nr < 0.45f && ((c * 3 + r) % 7) == 0)
-                    isBlueTint = true;
-            }
-
-            lum = std::clamp (lum, 0.05f, 1.0f);
-
-            // Halftone dot size scales with luminance (classic Dorothy dot-matrix print look!)
-            const float dotSize = 1.1f + lum * (static_cast<float> (kCell) - 2.1f);
-            const float px = x0 + static_cast<float> (c * kCell) + (static_cast<float> (kCell) - dotSize) * 0.5f;
-            const float py = y0 + static_cast<float> (r * kCell) + (static_cast<float> (kCell) - dotSize) * 0.5f;
-
-            juce::Colour dotCol = vbloom::kInkPrimary.withAlpha (0.28f + lum * 0.72f);
-            if (isPeachTint)
-                dotCol = vbloom::kSunlitGold.withAlpha (0.45f + lum * 0.55f);
-            else if (isBlueTint)
-                dotCol = vbloom::kCrystalBlue.withAlpha (0.45f + lum * 0.55f);
-
-            g.setColour (dotCol);
-            g.fillRoundedRectangle (px, py, dotSize, dotSize, dotSize * 0.35f);
+            const float amp = grainAmp[i] * cloudMix;
+            if (amp <= 0.04f)
+                continue;
+            const float gx = inner.getX() + 24.0f + grainPos[i] * (inner.getWidth() - 48.0f);
+            const float gy = inner.getY() + 28.0f + std::fmod (static_cast<float> (i) * 53.0f + skyCloudOffset * 0.8f, inner.getHeight() - 96.0f);
+            const float r  = 2.0f + amp * 3.5f;
+            g.setColour ((i % 2 == 0 ? vbloom::kCrystalBlue : vbloom::kSunlitGold).withAlpha (std::clamp (amp * 0.65f, 0.10f, 0.55f)));
+            g.fillEllipse (gx - r, gy - r, r * 2.0f, r * 2.0f);
         }
     }
 
-    // Crisp outer border
+    // 4. FREEZE crystal-blue scan-shimmer & badge
+    const bool freezeOn = cloudFreezeButton.getToggleState();
+    if (freezeOn)
+    {
+        const float scanY = inner.getY() + std::fmod (freezeShimmerPhase * 42.0f, inner.getHeight() - 44.0f);
+        g.setColour (vbloom::kCrystalBlue.withAlpha (0.28f));
+        g.fillRect (inner.getX(), scanY, inner.getWidth(), 3.0f);
+
+        g.setColour (vbloom::kScreenWell.withAlpha (0.80f));
+        g.fillRoundedRectangle (inner.getRight() - 68.0f, inner.getY() + 10.0f, 58.0f, 18.0f, 4.0f);
+        g.setColour (vbloom::kCrystalBlue);
+        g.drawRoundedRectangle (inner.getRight() - 68.0f, inner.getY() + 10.0f, 58.0f, 18.0f, 4.0f, 1.1f);
+        g.setFont (sunlitLnf.makeMonoFont (8.5f, true));
+        g.drawText ("FROZEN", juce::roundToInt (inner.getRight() - 68.0f), juce::roundToInt (inner.getY() + 10.0f),
+                    58, 18, juce::Justification::centred);
+    }
+
+    // 5. SCRATCH sakura-rose / gold glitch flash when scrubbing
+    if (scratchFlashAlpha > 0.05f || isDraggingReel)
+    {
+        const float a = isDraggingReel ? 0.45f : (scratchFlashAlpha * 0.35f);
+        g.setColour (vbloom::kSakuraRose.withAlpha (a));
+        g.fillRect (inner.getX(), inner.getCentreY() - 18.0f, inner.getWidth(), 3.0f);
+        g.setColour (vbloom::kSunlitGold.withAlpha (a));
+        g.fillRect (inner.getX(), inner.getCentreY() + 26.0f, inner.getWidth(), 2.0f);
+    }
+
+    // 6. Bottom Gradient Caption Bar (Preset Name, Live Motor Speed & SAG Droop Rail)
+    auto footerRect = inner.removeFromBottom (44.0f);
+    juce::ColourGradient footGrad (juce::Colours::transparentBlack, footerRect.getX(), footerRect.getY() - 16.0f,
+                                   vbloom::kScreenWell.withAlpha (0.94f), footerRect.getX(), footerRect.getBottom(), false);
+    g.setGradientFill (footGrad);
+    g.fillRect (footerRect.withTop (footerRect.getY() - 16.0f));
+
+    // Thin live SAG voltage-rail bar along bottom edge
+    const float sagW = std::clamp (smoothedSagVisual, 0.0f, 1.0f) * (footerRect.getWidth() - 24.0f);
+    g.setColour (vbloom::kBorderMid.withAlpha (0.6f));
+    g.fillRoundedRectangle (footerRect.getX() + 12.0f, footerRect.getBottom() - 8.0f, footerRect.getWidth() - 24.0f, 3.0f, 1.5f);
+    if (sagW > 1.0f)
+    {
+        g.setColour (vbloom::kSunlitGold);
+        g.fillRoundedRectangle (footerRect.getX() + 12.0f, footerRect.getBottom() - 8.0f, sagW, 3.0f, 1.5f);
+    }
+
+    const int presetIdx = audioProcessor.getCurrentProgram();
+    const juce::String pNum  = "P" + juce::String (presetIdx + 1).paddedLeft ('0', 2);
+    const juce::String pName = audioProcessor.getProgramName (presetIdx).toUpperCase();
+    g.setFont (sunlitLnf.makeMonoFont (9.8f, true));
+    g.setColour (vbloom::kSunlitGold);
+    g.drawFittedText (pNum + " // " + pName,
+                      juce::Rectangle<int> (juce::roundToInt (footerRect.getX() + 12.0f),
+                                            juce::roundToInt (footerRect.getY() + 12.0f), 196, 16),
+                      juce::Justification::centredLeft, 1);
+
+    const juce::String motorStr = reelBrakeButton.getToggleState()
+        ? "BRAKE"
+        : ((scratchActiveVisual || isDraggingReel) ? "SCRUB" : (juce::String (currentGlideRatio, 2) + "X"));
+    g.setFont (sunlitLnf.makeMonoFont (8.8f, true));
+    g.setColour (vbloom::kInkPrimary.withAlpha (0.85f));
+    g.drawText (motorStr + "  //  " + (freezeOn ? "HOLD" : "LIVE"),
+                juce::roundToInt (footerRect.getRight() - 116.0f),
+                juce::roundToInt (footerRect.getY() + 12.0f), 104, 16, juce::Justification::centredRight);
+
+    // Subtle Kanagawa corner registration ticks
+    g.setColour (vbloom::kSunlitGold.withAlpha (0.45f));
+    const float cLen = 10.0f;
+    const float lx = inner.getX() + 7.0f, rx = inner.getRight() - 7.0f;
+    const float ty = inner.getY() + 7.0f;
+    g.drawLine (lx, ty, lx + cLen, ty, 1.2f);
+    g.drawLine (lx, ty, lx, ty + cLen, 1.2f);
+    g.drawLine (rx - cLen, ty, rx, ty, 1.2f);
+    g.drawLine (rx, ty, rx, ty + cLen, 1.2f);
+
     g.restoreState();
-    g.setColour (vbloom::kBorderDark);
-    g.drawRoundedRectangle (area.toFloat().reduced (0.75f), 6.0f, 1.35f);
 }
 
 void VoltageBloomContent::drawTelemetryStrip (juce::Graphics& g, juce::Rectangle<int> area) const
 {
-    // Dorothy "repeats"-style Twin Vertical Segmented Bar Meter Card
+    // Right-Bottom Card: Horizontal Kanagawa Precision Output & Rail Droop LED Meters
     SunlitParchmentLookAndFeel::drawSteppedWindow (g, area, vbloom::kParchment,
                                                    vbloom::kBorderDark, vbloom::kBevelLight, vbloom::kInkPrimary);
 
-    const int x = area.getX() + 10;
+    const int x = area.getX() + 12;
+    const int w = area.getWidth() - 24;
     const int y = area.getY() + 8;
 
-    // Header: "levels" + hollow status ring
-    g.setFont (sunlitLnf.makeMonoFont (11.0f, false));
+    g.setFont (sunlitLnf.makeMonoFont (8.8f, true));
     g.setColour (vbloom::kInkMuted);
-    g.drawText ("levels", x, y, 70, 14, juce::Justification::centredLeft);
+    g.drawText ("METERS // RAIL & OUTPUT", x, y, 160, 12, juce::Justification::centredLeft);
 
-    const bool limLit = (limiterFlashAlpha > 0.15f);
-    g.setColour (limLit ? vbloom::kSunlitGold : vbloom::kBorderDark);
-    g.drawEllipse (static_cast<float> (area.getRight() - 16), static_cast<float> (y + 3), 7.0f, 7.0f, 1.25f);
+    const bool mixLat = latencyModeBtn.getToggleState();
+    const bool midiOn = cloudMidiLockButton.getToggleState();
+    g.setFont (sunlitLnf.makeMonoFont (7.8f, true));
+    g.setColour (midiOn ? vbloom::kCrystalBlue : (mixLat ? vbloom::kSunlitGold : vbloom::kInkMuted));
+    g.drawText (juce::String (mixLat ? "120MS" : "0MS") + (midiOn ? " · MIDI" : ""),
+                x + 150, y, w - 150, 12, juce::Justification::centredRight);
 
-    // Twin vertical segmented bars: LEFT = OUT (periwinkle blue), RIGHT = SAG (warm peach)
-    auto drawVerticalBar = [&] (int bx, int by, int numSegs, float normVal, juce::Colour litCol, const char* tag)
+    auto drawHorizLedBar = [&] (int by, const juce::String& tag, const juce::String& valStr,
+                                float normVal, juce::Colour tagCol, juce::Colour barCol, bool goldPeak, bool clipFlash)
     {
-        g.setFont (sunlitLnf.makeMonoFont (8.5f, false));
-        g.setColour (vbloom::kInkMuted);
-        g.drawText (tag, bx - 4, by - 12, 32, 11, juce::Justification::centred);
+        g.setFont (sunlitLnf.makeMonoFont (8.4f, true));
+        g.setColour (tagCol);
+        g.drawText (tag, x, by, 38, 12, juce::Justification::centredLeft);
+        g.setColour (vbloom::kInkPrimary);
+        g.drawText (valStr, x + w - 54, by, 54, 12, juce::Justification::centredRight);
 
+        const int barX = x + 38;
+        const int barW = w - 96;
+        const int numSegs = 22;
+        const float segStep = static_cast<float> (barW) / static_cast<float> (numSegs);
         const int lit = juce::roundToInt (std::clamp (normVal, 0.0f, 1.0f) * static_cast<float> (numSegs));
+
         for (int i = 0; i < numSegs; ++i)
         {
-            const int segIdxFromBottom = (numSegs - 1) - i;
-            const bool active = (segIdxFromBottom < lit);
-            g.setColour (active ? litCol : vbloom::kBorderMid);
-            g.fillRoundedRectangle (static_cast<float> (bx), static_cast<float> (by + i * 7), 22.0f, 3.5f, 1.2f);
+            juce::Colour c = vbloom::kBorderMid.withAlpha (0.55f);
+            if (i < lit)
+            {
+                if (clipFlash && i >= numSegs - 3)
+                    c = vbloom::kSakuraRose;
+                else if (goldPeak && i >= numSegs - 4)
+                    c = vbloom::kSunlitGold;
+                else
+                    c = barCol;
+            }
+            g.setColour (c);
+            g.fillRoundedRectangle (static_cast<float> (barX) + static_cast<float> (i) * segStep,
+                                    static_cast<float> (by + 2), segStep - 2.0f, 8.0f, 1.5f);
         }
     };
 
     const float outDb   = (smoothedOutPeak > 0.0001f) ? (20.0f * std::log10 (smoothedOutPeak)) : -60.0f;
     const float outNorm = std::clamp ((outDb + 48.0f) / 48.0f, 0.0f, 1.0f);
+    const bool  limLit  = (limiterFlashAlpha > 0.15f);
     const float sagDb   = -smoothedSagVisual * 12.0f;
 
-    drawVerticalBar (x + 6,  y + 30, 11, outNorm, limLit ? vbloom::kSunlitGold : vbloom::kCrystalBlue, "out");
-    drawVerticalBar (x + 44, y + 30, 11, smoothedSagVisual, vbloom::kSunlitGold, "sag");
+    drawHorizLedBar (y + 24, limLit ? "LIM!" : "OUT",
+                     outDb <= -59.0f ? "-INF" : (juce::String (outDb, 1) + " dB"),
+                     outNorm, limLit ? vbloom::kSakuraRose : vbloom::kCrystalBlue,
+                     vbloom::kCrystalBlue, true, limLit);
 
-    // Right side numeric readouts & status (preset, out dB, sag dB, lat/midi)
-    const int rx = x + 84;
-    const int rw = area.getRight() - rx - 10;
-
-    g.setFont (sunlitLnf.makeMonoFont (10.0f, false));
-    g.setColour (limLit ? vbloom::kSunlitGold : vbloom::kCrystalBlue);
-    g.drawText (outDb <= -59.0f ? "-inf" : (juce::String (outDb, 1) + " dB"), rx, y + 26, rw, 15, juce::Justification::centredRight);
-
-    g.setColour (vbloom::kSunlitGold);
-    g.drawText (juce::String (sagDb, 1) + " dB", rx, y + 44, rw, 15, juce::Justification::centredRight);
-
-    const int presetIdx = audioProcessor.getCurrentProgram();
-    g.setFont (sunlitLnf.makeMonoFont (9.0f, false));
-    g.setColour (vbloom::kInkPrimary);
-    g.drawFittedText (audioProcessor.getProgramName (presetIdx).toLowerCase(),
-                      juce::Rectangle<int> (rx, y + 66, rw, 14),
-                      juce::Justification::centredRight, 1);
-
-    g.setFont (sunlitLnf.makeMonoFont (8.2f, false));
-    const bool midiOn = cloudMidiLockButton.getToggleState();
-    const bool mixLat = latencyModeBtn.getToggleState();
-    g.setColour (mixLat ? vbloom::kSunlitGold : vbloom::kInkMuted);
-    g.drawText (mixLat ? "120ms mix" : "0ms trk", rx, y + 84, rw, 13, juce::Justification::centredRight);
-    g.setColour (midiOn ? vbloom::kCrystalBlue : vbloom::kInkMuted);
-    g.drawText (midiOn ? "midi lock" : "midi off", rx, y + 98, rw, 13, juce::Justification::centredRight);
+    drawHorizLedBar (y + 50, "SAG",
+                     juce::String (sagDb, 1) + " dB",
+                     smoothedSagVisual, vbloom::kSpringGreen,
+                     vbloom::kSpringGreen, true, false);
 }
 void VoltageBloomContent::drawDrawerBay (juce::Graphics& g) const
 {
@@ -2140,136 +2096,252 @@ void VoltageBloomContent::drawInspectorPanel (juce::Graphics& g) const
 
 void VoltageBloomContent::paint (juce::Graphics& g)
 {
-    // 1. Matte Charcoal Dorothy Chassis (#1D1E22)
+    // 1. Authentic Kanagawa Matte Sumi-Ink Chassis (#1F1F28) + Subtle Anodized Grain
     g.fillAll (vbloom::kSunlitCream);
-
-    // 2. Clean Minimal Top Header Bar (y = 0 .. 34)
-    auto titleFont = sunlitLnf.makeMonoFont (13.0f, false);
-    g.setFont (titleFont);
-    g.setColour (vbloom::kInkPrimary);
-    g.drawText ("voltage bloom", 12, 7, 108, 20, juce::Justification::centredLeft);
-
-    g.setFont (sunlitLnf.makeMonoFont (8.5f, false));
-    g.setColour (vbloom::kInkMuted);
-    g.drawText ("vb-01", 112, 9, 34, 18, juce::Justification::centredLeft);
-
-    auto drawCardStatusRing = [&] (juce::Rectangle<int> card, ActiveDrawer d)
+    if (paperGrainImage.isValid())
     {
-        const juce::Colour ringCol = getModuleLedColour (d);
-        g.setColour (ringCol);
-        g.drawEllipse (static_cast<float> (card.getRight() - 15), static_cast<float> (card.getY() + 11), 7.0f, 7.0f, 1.3f);
+        g.setTiledImageFill (paperGrainImage, 0, 0, 0.020f);
+        g.fillAll();
+    }
+
+    // Subtle top chassis specular edge
+    g.setColour (vbloom::kBorderDark.withAlpha (0.40f));
+    g.drawLine (0.0f, 1.0f, static_cast<float> (getWidth()), 1.0f, 1.0f);
+
+    // 2. Top Console Header Rail — Custom Geometric Lotus/Bloom Emblem + Wordmark
+    {
+        const float ex = 26.0f, ey = 21.0f;
+        g.setColour (vbloom::kSunlitGold);
+        for (int p = 0; p < 6; ++p)
+        {
+            const float a = static_cast<float> (p) * (juce::MathConstants<float>::twoPi / 6.0f);
+            g.drawLine (ex, ey, ex + std::cos (a) * 7.5f, ey + std::sin (a) * 7.5f, 1.5f);
+        }
+        g.setColour (vbloom::kSakuraRose);
+        g.fillEllipse (ex - 2.2f, ey - 2.2f, 4.4f, 4.4f);
+
+        auto titleFont = sunlitLnf.makeMonoFont (12.8f, true);
+        titleFont.setExtraKerningFactor (0.08f);
+        g.setFont (titleFont);
+        g.setColour (vbloom::kInkPrimary);
+        g.drawText ("VOLTAGE BLOOM", 40, 8, 152, 16, juce::Justification::centredLeft);
+
+        auto subFont = sunlitLnf.makeMonoFont (7.6f, true);
+        subFont.setExtraKerningFactor (0.08f);
+        g.setFont (subFont);
+        g.setColour (vbloom::kInkMuted);
+        g.drawText ("DHAKA-SPEC // VB-01", 40, 23, 152, 12, juce::Justification::centredLeft);
+    }
+
+    auto drawStatusDot = [&] (int x, int y, ActiveDrawer d)
+    {
+        g.setColour (getModuleLedColour (d));
+        g.fillEllipse (static_cast<float> (x), static_cast<float> (y), 6.0f, 6.0f);
     };
 
-    // 3. LEFT COLUMN CARDS
-    // Card L1: SAG (warm peach border when expanded)
+    // 3. LEFT STAGE — CARD L1: SAG + CUSTOM ANALOG VOLTAGE-RAIL VU ARC GAUGE
     SunlitParchmentLookAndFeel::drawSteppedWindow (g, sagCardArea, vbloom::kParchment,
                                                    activeDrawer == ActiveDrawer::Sag ? vbloom::kSunlitGold : vbloom::kBorderDark,
                                                    vbloom::kBevelLight, vbloom::kInkPrimary);
-    drawCardStatusRing (sagCardArea, ActiveDrawer::Sag);
+    drawStatusDot (sagCardArea.getRight() - 14, sagCardArea.getY() + 16, ActiveDrawer::Sag);
     {
-        // Right side of SAG card: large peach numeric readout + Dorothy-style smooth envelope curve
-        const int rx = sagCardArea.getX() + 118;
-        const int ry = sagCardArea.getY() + 38;
-        g.setFont (sunlitLnf.makeMonoFont (19.0f, false));
+        // Analog Voltage-Rail Droop VU Meter on the right half of the SAG card
+        auto vuBox = juce::Rectangle<float> (static_cast<float> (sagCardArea.getX() + 136),
+                                             static_cast<float> (sagCardArea.getY() + 48), 128.0f, 96.0f);
+        g.setColour (vbloom::kScreenWell);
+        g.fillRoundedRectangle (vuBox, 5.0f);
+        g.setColour (vbloom::kBorderMid);
+        g.drawRoundedRectangle (vuBox, 5.0f, 1.1f);
+
+        const float pivX = vuBox.getCentreX();
+        const float pivY = vuBox.getBottom() - 14.0f;
+        const float arcR = 54.0f;
+
+        // Curved VU scale (-12 dB on left -> 0 dB on right)
+        juce::Path vuScale;
+        vuScale.addCentredArc (pivX, pivY, arcR, arcR, 0.0f, -0.82f, 0.82f, true);
+        g.setColour (vbloom::kBorderDark);
+        g.strokePath (vuScale, juce::PathStrokeType (1.2f));
+
+        for (int t = 0; t <= 8; ++t)
+        {
+            const float a = -0.82f + (static_cast<float> (t) / 8.0f) * 1.64f;
+            const bool redZone = (t <= 2);
+            g.setColour (redZone ? vbloom::kSakuraRose : vbloom::kInkMuted);
+            g.drawLine (pivX + std::sin (a) * (arcR - 5.0f), pivY - std::cos (a) * (arcR - 5.0f),
+                        pivX + std::sin (a) * (arcR + 1.0f), pivY - std::cos (a) * (arcR + 1.0f),
+                        (t % 2 == 0) ? 1.4f : 0.9f);
+        }
+
+        // Live physical VU needle dipping left from 0 dB as SAG engages!
+        const float needleAngle = 0.72f - std::clamp (smoothedSagVisual, 0.0f, 1.0f) * 1.48f;
         g.setColour (vbloom::kSunlitGold);
-        g.drawText (juce::String (juce::roundToInt (sagSlider.getValue() * 100.0)) + "%",
-                    rx, ry, 92, 24, juce::Justification::centredRight);
+        g.drawLine (pivX, pivY, pivX + std::sin (needleAngle) * (arcR - 3.0f),
+                    pivY - std::cos (needleAngle) * (arcR - 3.0f), 1.8f);
+        g.setColour (vbloom::kInkPrimary);
+        g.fillEllipse (pivX - 3.5f, pivY - 3.5f, 7.0f, 7.0f);
 
-        g.setFont (sunlitLnf.makeMonoFont (9.0f, false));
+        g.setFont (sunlitLnf.makeMonoFont (8.2f, true));
         g.setColour (vbloom::kInkMuted);
-        g.drawText ("droop " + juce::String (-smoothedSagVisual * 12.0f, 1) + " dB",
-                    rx, ry + 26, 92, 14, juce::Justification::centredRight);
-
-        // Minimalist envelope / sag dip curve vector icon (Dorothy "smth" homage)
-        juce::Path env;
-        const float ex = static_cast<float> (rx + 18);
-        const float ey = static_cast<float> (ry + 68);
-        env.startNewSubPath (ex, ey);
-        env.cubicTo (ex + 16.0f, ey, ex + 18.0f, ey - 20.0f, ex + 34.0f, ey - 18.0f);
-        env.cubicTo (ex + 46.0f, ey - 16.0f, ex + 50.0f, ey - 4.0f + smoothedSagVisual * 8.0f, ex + 70.0f, ey - 2.0f);
-        g.setColour (vbloom::kSunlitGold.withAlpha (0.85f));
-        g.strokePath (env, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        g.drawText ("RAIL VU", juce::roundToInt (vuBox.getX()), juce::roundToInt (vuBox.getY() + 6.0f),
+                    juce::roundToInt (vuBox.getWidth()), 12, juce::Justification::centred);
+        g.setColour (vbloom::kSunlitGold);
+        g.drawText (juce::String (-smoothedSagVisual * 12.0f, 1) + " dB",
+                    juce::roundToInt (vuBox.getX()), juce::roundToInt (vuBox.getBottom() - 26.0f),
+                    juce::roundToInt (vuBox.getWidth()), 12, juce::Justification::centred);
     }
 
-    // Card L2: MURK
+    // 4. LEFT STAGE — CARD L2: MURK + REAL-TIME DUAL-SLOPE FILTER CURVE PLOT
     SunlitParchmentLookAndFeel::drawSteppedWindow (g, murkCardArea, vbloom::kParchment,
                                                    activeDrawer == ActiveDrawer::Murk ? vbloom::kSunlitGold : vbloom::kBorderDark,
                                                    vbloom::kBevelLight, vbloom::kInkPrimary);
-    drawCardStatusRing (murkCardArea, ActiveDrawer::Murk);
+    drawStatusDot (murkCardArea.getRight() - 14, murkCardArea.getY() + 16, ActiveDrawer::Murk);
     {
-        const int rx = murkCardArea.getX() + 92;
-        const int ry = murkCardArea.getY() + 34;
-        g.setFont (sunlitLnf.makeMonoFont (17.0f, false));
-        g.setColour (vbloom::kSunlitGold);
-        g.drawText (juce::String (juce::roundToInt (murkSlider.getValue() * 100.0)) + "%",
-                    rx, ry, 118, 22, juce::Justification::centredRight);
+        auto plotBox = juce::Rectangle<float> (static_cast<float> (murkCardArea.getX() + 132),
+                                               static_cast<float> (murkCardArea.getY() + 48), 132.0f, 96.0f);
+        g.setColour (vbloom::kScreenWell);
+        g.fillRoundedRectangle (plotBox, 5.0f);
+        g.setColour (vbloom::kBorderMid);
+        g.drawRoundedRectangle (plotBox, 5.0f, 1.1f);
 
-        // Minimalist LPF slope vector icon
-        juce::Path lpf;
-        const float fx = static_cast<float> (rx + 40);
-        const float fy = static_cast<float> (ry + 44);
-        const float cutX = fx + 14.0f + static_cast<float> (1.0 - murkSlider.getValue()) * 32.0f;
-        lpf.startNewSubPath (fx, fy - 14.0f);
-        lpf.lineTo (cutX, fy - 14.0f);
-        lpf.quadraticTo (cutX + 10.0f, fy - 14.0f, cutX + 18.0f, fy);
+        // Subtle frequency grid
+        g.setColour (vbloom::kBorderMid.withAlpha (0.45f));
+        for (int gx = 1; gx < 4; ++gx)
+            g.drawLine (plotBox.getX() + plotBox.getWidth() * (static_cast<float> (gx) / 4.0f), plotBox.getY() + 18.0f,
+                        plotBox.getX() + plotBox.getWidth() * (static_cast<float> (gx) / 4.0f), plotBox.getBottom() - 14.0f, 0.8f);
+
+        // Live resonant 12dB / 24dB low-pass curve driven by MURK + Resonance + Slope
+        const float murkVal = static_cast<float> (murkSlider.getValue());
+        const float resVal  = static_cast<float> (murkResSlider.getValue());
+        const bool  is24dB  = (murkSlopeBox.getSelectedId() == 2);
+        const float cutNorm = std::clamp (0.82f - murkVal * 0.56f, 0.16f, 0.86f);
+        const float slope   = is24dB ? 3.8f : 2.1f;
+
+        juce::Path curve;
+        const float baseLineY = plotBox.getBottom() - 18.0f;
+        const float passY     = plotBox.getY() + 34.0f;
+        for (int i = 0; i <= 40; ++i)
+        {
+            const float nx = static_cast<float> (i) / 40.0f;
+            const float ratio = nx / std::max (0.05f, cutNorm);
+            const float mag = 1.0f / std::sqrt (1.0f + std::pow (ratio, slope * 2.0f));
+            const float peakBump = std::exp (-std::pow ((nx - cutNorm) * 11.0f, 2.0f)) * std::clamp ((resVal - 0.7f) * 0.22f, 0.0f, 0.42f);
+            const float yVal = std::clamp (baseLineY - (mag + peakBump) * (baseLineY - passY), plotBox.getY() + 18.0f, baseLineY);
+            const float px = plotBox.getX() + 6.0f + nx * (plotBox.getWidth() - 12.0f);
+            if (i == 0) curve.startNewSubPath (px, yVal);
+            else        curve.lineTo (px, yVal);
+        }
+
+        // Subtle warm fill under filter curve
+        juce::Path fillPath (curve);
+        fillPath.lineTo (plotBox.getRight() - 6.0f, baseLineY);
+        fillPath.lineTo (plotBox.getX() + 6.0f, baseLineY);
+        fillPath.closeSubPath();
+        g.setColour (vbloom::kSunlitGold.withAlpha (0.14f));
+        g.fillPath (fillPath);
+
+        g.setColour (vbloom::kSunlitGold);
+        g.strokePath (curve, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+        g.setFont (sunlitLnf.makeMonoFont (8.0f, true));
         g.setColour (vbloom::kInkMuted);
-        g.strokePath (lpf, juce::PathStrokeType (1.5f));
+        g.drawText (is24dB ? "LPF 24dB + SAT" : "LPF 12dB + SAT",
+                    juce::roundToInt (plotBox.getX()), juce::roundToInt (plotBox.getY() + 5.0f),
+                    juce::roundToInt (plotBox.getWidth()), 12, juce::Justification::centred);
     }
 
-    // Card L3: Signature Dorothy Solid Warm Peach Utility Card (#D99B84)
-    SunlitParchmentLookAndFeel::drawSteppedWindow (g, peachCardArea, vbloom::kSunlitGold,
-                                                   activeDrawer == ActiveDrawer::Feedback ? vbloom::kInkPrimary : vbloom::kSunlitGold,
-                                                   vbloom::kSunlitGold, vbloom::kSunlitGold);
-
-    // 4. CENTER COLUMN: HERO HALFTONE DOT-MATRIX VISUALIZER
+    // 5. CENTER SHOWCASE: BENGALI SINGER KANAGAWA PORTRAIT STAGE
     drawTapeMachineLcd (g, lcdArea);
 
-    // 5. RIGHT COLUMN CARDS
-    // Card R1: CLOUD
+    // 6. RIGHT STAGE — CARD R1: DUAL MODULATION DECK (CLOUD + DRIFT)
+    const bool modDrawerOpen = (activeDrawer == ActiveDrawer::Cloud || activeDrawer == ActiveDrawer::Drift);
     SunlitParchmentLookAndFeel::drawSteppedWindow (g, cloudCardArea, vbloom::kParchment,
-                                                   activeDrawer == ActiveDrawer::Cloud ? vbloom::kSunlitGold : vbloom::kBorderDark,
+                                                   modDrawerOpen ? vbloom::kCrystalBlue : vbloom::kBorderDark,
                                                    vbloom::kBevelLight, vbloom::kInkPrimary);
+    drawStatusDot (cloudCardArea.getX() + 12, cloudCardArea.getY() + 16, ActiveDrawer::Cloud);
+    drawStatusDot (cloudCardArea.getRight() - 18, cloudCardArea.getY() + 16, ActiveDrawer::Drift);
+    {
+        // Vertical hairline separating CLOUD & DRIFT
+        const int midX = cloudCardArea.getCentreX();
+        g.setColour (vbloom::kBorderMid.withAlpha (0.65f));
+        g.drawLine (static_cast<float> (midX), static_cast<float> (cloudCardArea.getY() + 14),
+                    static_cast<float> (midX), static_cast<float> (cloudCardArea.getBottom() - 32), 1.0f);
 
-    // Card R2: MODES (Half-Time & Scratch Pills)
+        // Live Dual-LFO / Grain Orbital Modulation Strip along bottom of R1
+        auto modBar = juce::Rectangle<float> (static_cast<float> (cloudCardArea.getX() + 12),
+                                              static_cast<float> (cloudCardArea.getBottom() - 26),
+                                              static_cast<float> (cloudCardArea.getWidth() - 24), 16.0f);
+        g.setColour (vbloom::kScreenWell);
+        g.fillRoundedRectangle (modBar, 4.0f);
+
+        juce::Path wave;
+        const float driftDepth = 0.25f + static_cast<float> (driftSlider.getValue()) * 0.75f;
+        for (int i = 0; i <= 36; ++i)
+        {
+            const float nx = static_cast<float> (i) / 36.0f;
+            const float wy = modBar.getCentreY() + std::sin (nx * 10.0f + freezeShimmerPhase * 1.3f) * (5.0f * driftDepth);
+            const float wx = modBar.getX() + 4.0f + nx * (modBar.getWidth() - 8.0f);
+            if (i == 0) wave.startNewSubPath (wx, wy);
+            else        wave.lineTo (wx, wy);
+        }
+        g.setColour (vbloom::kCrystalBlue.withAlpha (0.85f));
+        g.strokePath (wave, juce::PathStrokeType (1.3f));
+    }
+
+    // 7. RIGHT STAGE — CARD R2: TRANSPORT & PERFORMANCE ROCKER KEYS
     SunlitParchmentLookAndFeel::drawSteppedWindow (g, modeCardArea, vbloom::kParchment,
                                                    activeDrawer == ActiveDrawer::HalfTime ? vbloom::kCrystalBlue : vbloom::kBorderDark,
                                                    vbloom::kBevelLight, vbloom::kInkPrimary);
+    drawStatusDot (modeCardArea.getRight() - 14, modeCardArea.getY() + 10, ActiveDrawer::HalfTime);
+    g.setFont (sunlitLnf.makeMonoFont (8.2f, true));
+    g.setColour (vbloom::kInkMuted);
+    g.drawText ("TRANSPORT // VARISPEED & SCRATCH", modeCardArea.getX() + 12, modeCardArea.getY() + 7, 220, 12, juce::Justification::centredLeft);
 
-    // Card R3: DRIFT (with Dorothy 3D wireframe cube/wobble homage icon!)
-    SunlitParchmentLookAndFeel::drawSteppedWindow (g, driftCardArea, vbloom::kParchment,
-                                                   activeDrawer == ActiveDrawer::Drift ? vbloom::kSunlitGold : vbloom::kBorderDark,
-                                                   vbloom::kBevelLight, vbloom::kInkPrimary);
-    drawCardStatusRing (driftCardArea, ActiveDrawer::Drift);
-    {
-        const int rx = driftCardArea.getX() + 92;
-        const int ry = driftCardArea.getY() + 34;
-
-        // 3D wireframe cube icon gently tilting with DRIFT LFO (Dorothy "wobble/size" homage)
-        const float wob = smoothedDriftX * 4.5f;
-        const float bx = static_cast<float> (rx + 12);
-        const float by = static_cast<float> (ry + 16);
-        g.setColour (vbloom::kBorderDark);
-        g.drawRect (bx, by, 24.0f, 18.0f, 1.2f);
-        g.setColour (vbloom::kInkMuted);
-        g.drawRect (bx + 8.0f + wob, by - 7.0f, 24.0f, 18.0f, 1.2f);
-        g.drawLine (bx, by, bx + 8.0f + wob, by - 7.0f, 1.1f);
-        g.drawLine (bx + 24.0f, by, bx + 32.0f + wob, by - 7.0f, 1.1f);
-        g.drawLine (bx, by + 18.0f, bx + 8.0f + wob, by + 11.0f, 1.1f);
-        g.drawLine (bx + 24.0f, by + 18.0f, bx + 32.0f + wob, by + 11.0f, 1.1f);
-
-        g.setFont (sunlitLnf.makeMonoFont (17.0f, false));
-        g.setColour (vbloom::kSunlitGold);
-        g.drawText (juce::String (juce::roundToInt (driftSlider.getValue() * 100.0)) + "%",
-                    rx + 46, ry + 8, 72, 22, juce::Justification::centredRight);
-    }
-
-    // Card R4: LEVELS / TWIN VERTICAL METERS
+    // 8. RIGHT STAGE — CARD R3: METERS & STATUS
     drawTelemetryStrip (g, telemetryArea);
 
-    // 6. Collapsible Bottom Calibration Bay (only drawn when expanded)
+    // 9. FULL-WIDTH BOTTOM MASTER BUS STRIP (MIX, FBK, OUT + LIVE SIGNAL FLOW)
+    SunlitParchmentLookAndFeel::drawSteppedWindow (g, peachCardArea, vbloom::kParchment,
+                                                   activeDrawer == ActiveDrawer::Feedback ? vbloom::kSunlitGold : vbloom::kBorderDark,
+                                                   vbloom::kBevelLight, vbloom::kInkPrimary);
+    // Subtle warm Kanagawa gold accent bar along top edge of Master Strip
+    g.setColour (vbloom::kSunlitGold.withAlpha (0.45f));
+    g.fillRect (peachCardArea.getX() + 10, peachCardArea.getY() + 1, peachCardArea.getWidth() - 20, 2);
+
+    drawStatusDot (feedbackDrawerBtn.getRight() + 8, feedbackDrawerBtn.getBounds().getCentreY() - 3, ActiveDrawer::Feedback);
+
+    // Live Signal-Flow Breadcrumb on right half of Master Strip
+    {
+        const int sx = peachCardArea.getX() + 616;
+        const int sy = peachCardArea.getY() + 16;
+        g.setFont (sunlitLnf.makeMonoFont (8.0f, true));
+        g.setColour (vbloom::kInkMuted);
+        g.drawText ("SIGNAL PATH // -0.5 dBFS SAFETY LIMITER", sx, sy, 280, 12, juce::Justification::centredLeft);
+
+        static constexpr const char* kFlow[7] = { "SAG", "HALF", "CLD", "DRF", "MRK", "FBK", "OUT" };
+        for (int i = 0; i < 7; ++i)
+        {
+            const int bx = sx + i * 40;
+            const int by = sy + 20;
+            bool isEngaged = true;
+            if (i == 1) isEngaged = halfTimeButton.getToggleState() || scratchButton.getToggleState();
+            if (i == 2) isEngaged = cloudSlider.getValue() > 0.02;
+            if (i == 5) isEngaged = feedbackSlider.getValue() > 0.02;
+
+            g.setColour (isEngaged ? vbloom::kBevelLight : vbloom::kScreenWell);
+            g.fillRoundedRectangle (static_cast<float> (bx), static_cast<float> (by), 34.0f, 20.0f, 4.0f);
+            g.setColour (isEngaged ? vbloom::kBorderDark : vbloom::kBorderMid);
+            g.drawRoundedRectangle (static_cast<float> (bx), static_cast<float> (by), 34.0f, 20.0f, 4.0f, 1.0f);
+            g.setFont (sunlitLnf.makeMonoFont (7.6f, true));
+            g.setColour (isEngaged ? vbloom::kInkPrimary : vbloom::kInkMuted);
+            g.drawText (kFlow[i], bx, by, 34, 20, juce::Justification::centred);
+        }
+    }
+
+    // 10. Collapsible Bottom Calibration Bay (only drawn when expanded)
     drawDrawerBay (g);
 
-    // 7. Expandable Right-Side Dynamic Inspector Panel
+    // 11. Expandable Right-Side Dynamic Inspector Panel
     drawInspectorPanel (g);
 }
 //==============================================================================
