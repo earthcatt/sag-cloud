@@ -83,26 +83,14 @@ target_include_directories(SagCloud
 
 target_compile_definitions(SagCloud
     PUBLIC
-        JUCE_WEB_BROWSER=1
-        JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
+        JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
-juce_add_binary_data(SagCloudAssets
-    SOURCES
-        ui/index.html
-        ui/style.css
-        ui/app.js
-        Assets/portrait.png
-)
-set_target_properties(SagCloudAssets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
-
 target_link_libraries(SagCloud
     PRIVATE
-        SagCloudAssets
         juce::juce_audio_utils
-        juce::juce_gui_extra
         juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
