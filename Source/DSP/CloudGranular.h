@@ -9,11 +9,12 @@
 namespace sagcloud
 {
 
-// Cloud (Tonal Granular Halo):
-// - Maintains a ~1.0-second stereo circular RAM buffer continuously recording incoming signal
-// - Supports FREEZE latch (halts recording so captured buffer loops as an ambient bed)
-// - Spawns up to 6 overlapping Hann-windowed grains with configurable size, density, stereo spread,
-//   and musical interval lock mode: Unison, Octaves ±12, Fifth +7, or Oct + Fifth
+// Cloud (Tonal Granular Halo + Vegyn Abstract Micro-Loop / Stutter):
+// - 1.0s stereo circular RAM buffer with FREEZE latch
+// - 6 overlapping grains locked to musical intervals (Unison, Octaves ±12, Fifth +7, Oct + Fifth)
+// - Exponential Glide on Interval Lock transitions
+// - Scatter/Jitter (asymmetrical droplet spacing), Smear/Window Shape (crisp micro-chop -> blurred wash),
+//   and Skip Chance (beat-like 1/16-1/8 buffer slips while remaining strictly tonal)
 class CloudGranular
 {
 public:
@@ -31,7 +32,6 @@ public:
     {
         sampleRate = std::max (8000.0, newSampleRate);
 
-        // ~1.0+ second power-of-2 stereo circular RAM buffer
         const int minSize = static_cast<int> (std::ceil (sampleRate * 1.15)) + 64;
         bufferSize = 1;
         while (bufferSize < minSize)
@@ -51,37 +51,55 @@ public:
         std::fill (bufR.begin(), bufR.end(), 0.0f);
         writePos = 0;
         rngState = 0x5A9C10D3u;
+        lastIntervalMode = kOctPlusFifth;
 
         for (int i = 0; i < kNumGrains; ++i)
         {
-            spawnGrain (grains[static_cast<size_t> (i)], i, 260.0f, kOctPlusFifth, 0.65f);
+            spawnGrain (grains[static_cast<size_t> (i)], i, 260.0f, kOctPlusFifth, 0.65f, 0.0f, 0.0f);
+            grains[static_cast<size_t> (i)].currentRate = grains[static_cast<size_t> (i)].targetRate;
             grains[static_cast<size_t> (i)].phase = static_cast<float> (i) / static_cast<float> (kNumGrains);
         }
     }
 
     inline void processSample (float& left,
                                float& right,
-                               float cloudMix,
+                               float cloudAmount,
+                               float cloudStageMix,
                                float driftPitchRatioL,
                                float driftPitchRatioR,
                                float grainSizeMs,
                                int activeGrains,
                                int intervalMode,
                                float stereoSpread,
-                               bool freezeEnabled) noexcept
+                               bool freezeEnabled,
+                               float scatter,
+                               float smear,
+                               float skipChance,
+                               float glideTimeMs) noexcept
     {
-        // Continuously record into the 1.0s circular RAM buffer unless FREEZE is latched
         if (! freezeEnabled)
         {
             bufL[static_cast<size_t> (writePos)] = left;
             bufR[static_cast<size_t> (writePos)] = right;
         }
 
+        // If Interval Lock mode changed, smoothly retarget all active grains so they glide
+        if (intervalMode != lastIntervalMode)
+        {
+            lastIntervalMode = intervalMode;
+            for (int i = 0; i < kNumGrains; ++i)
+                grains[static_cast<size_t> (i)].targetRate = pickMusicalRate (intervalMode);
+        }
+
+        const float glideSec = std::clamp (glideTimeMs, 10.0f, 800.0f) * 0.001f;
+        const float glideCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * static_cast<double> (glideSec)));
+
         const int count = std::clamp (activeGrains, 1, kNumGrains);
         float wetL = 0.0f;
         float wetR = 0.0f;
 
         constexpr float kTwoPi = 6.28318530717958647692f;
+        const float smearNorm = std::clamp (smear, 0.0f, 1.0f);
 
         for (int i = 0; i < kNumGrains; ++i)
         {
@@ -89,7 +107,7 @@ public:
 
             g.phase += g.phaseInc;
             if (g.phase >= 1.0f)
-                spawnGrain (g, i, grainSizeMs, intervalMode, stereoSpread);
+                spawnGrain (g, i, grainSizeMs, intervalMode, stereoSpread, scatter, skipChance);
 
             if (i >= count)
             {
@@ -97,11 +115,24 @@ public:
                 continue;
             }
 
-            const float win = 0.5f * (1.0f - std::cos (kTwoPi * g.phase));
+            // Exponential tape glide toward target interval rate
+            g.currentRate = glideCoeff * g.currentRate + (1.0f - glideCoeff) * g.targetRate;
+
+            // Morph grain window shape via Smear:
+            // smear = 0.0 -> crisp clipped micro-chop trapezoid (fast 6% edge taper)
+            // smear = 1.0 -> soft overlapping Hann wash
+            const float hannWin = 0.5f * (1.0f - std::cos (kTwoPi * g.phase));
+            float chopWin = 1.0f;
+            if (g.phase < 0.06f)
+                chopWin = g.phase / 0.06f;
+            else if (g.phase > 0.94f)
+                chopWin = (1.0f - g.phase) / 0.06f;
+
+            const float win = chopWin * (1.0f - smearNorm) + hannWin * smearNorm;
             g.currentAmp = win;
 
             const float rateMod = (i % 2 == 0) ? driftPitchRatioL : driftPitchRatioR;
-            g.readPos += static_cast<double> (g.rate * rateMod);
+            g.readPos += static_cast<double> (g.currentRate * rateMod);
 
             while (g.readPos < 0.0)
                 g.readPos += static_cast<double> (bufferSize);
@@ -115,14 +146,14 @@ public:
             wetR += sR * win * g.panR;
         }
 
-        // Normalize smoothly by active grain count
         const float norm = 1.05f / std::sqrt (static_cast<float> (count) + 0.6f);
         wetL *= norm;
         wetR *= norm;
 
-        const float mix = std::clamp (cloudMix, 0.0f, 1.0f);
-        left = left * (1.0f - mix * 0.45f) + wetL * mix;
-        right = right * (1.0f - mix * 0.45f) + wetR * mix;
+        // Combine main Cloud amount knob with per-effect parallel stage MIX
+        const float effMix = std::clamp (cloudAmount * cloudStageMix, 0.0f, 1.0f);
+        left = left * (1.0f - effMix * 0.45f) + wetL * effMix;
+        right = right * (1.0f - effMix * 0.45f) + wetR * effMix;
 
         if (! freezeEnabled)
             writePos = (writePos + 1) & bufferMask;
@@ -142,7 +173,8 @@ private:
     struct Grain
     {
         double readPos = 0.0;
-        float rate = 1.0f;
+        float targetRate = 1.0f;
+        float currentRate = 1.0f;
         float phase = 0.0f;
         float phaseInc = 0.0001f;
         float panL = 0.707f;
@@ -162,7 +194,7 @@ private:
     float pickMusicalRate (int intervalMode) noexcept
     {
         const int r = static_cast<int> (nextRand01() * 8.0f) & 7;
-        constexpr float kFifthRatio = 1.4983070768766815f; // +7 semitones
+        constexpr float kFifthRatio = 1.4983070768766815f;
 
         switch (intervalMode)
         {
@@ -190,27 +222,50 @@ private:
         }
     }
 
-    void spawnGrain (Grain& g, int index, float grainSizeMs, int intervalMode, float stereoSpread) noexcept
+    void spawnGrain (Grain& g,
+                     int index,
+                     float grainSizeMs,
+                     int intervalMode,
+                     float stereoSpread,
+                     float scatter,
+                     float skipChance) noexcept
     {
-        g.rate = pickMusicalRate (intervalMode);
+        g.targetRate = pickMusicalRate (intervalMode);
+        if (g.currentRate <= 0.01f)
+            g.currentRate = g.targetRate;
 
-        // Grain duration centered around grainSizeMs (±20% organic variation)
+        const float scat = std::clamp (scatter, 0.0f, 1.0f);
         const float baseMs = std::clamp (grainSizeMs, 60.0f, 500.0f);
-        const float durationSec = (baseMs * (0.82f + nextRand01() * 0.36f)) * 0.001f;
+
+        // Scatter widens timing jitter for broken, asymmetrical rhythmic droplets
+        const float jitterSpan = 0.16f + scat * 0.58f;
+        const float durationSec = (baseMs * (1.0f - jitterSpan * 0.45f + nextRand01() * jitterSpan)) * 0.001f;
         const float durationSamples = std::max (64.0f, durationSec * static_cast<float> (sampleRate));
         g.phase = 0.0f;
         g.phaseInc = 1.0f / durationSamples;
 
-        const float extraAdvance = std::max (0.0f, (g.rate - 1.0f) * durationSamples) + 64.0f;
+        const float extraAdvance = std::max (0.0f, (g.targetRate - 1.0f) * durationSamples) + 64.0f;
         const float maxStartDelay = std::max (extraAdvance + 32.0f, recordLength * 0.92f);
-        const float startDelay = extraAdvance + nextRand01() * (maxStartDelay - extraAdvance);
+
+        // Base evenly-spaced tap position + Scatter randomization
+        const float evenNorm = (static_cast<float> (index) + 0.5f) / static_cast<float> (kNumGrains);
+        const float posNorm = evenNorm * (1.0f - scat) + nextRand01() * scat;
+        float startDelay = extraAdvance + posNorm * (maxStartDelay - extraAdvance);
+
+        // Skip Chance: quantized 1/16 (~125 ms) or 1/8 (~250 ms) forward/backward slip while staying tonal
+        if (nextRand01() < std::clamp (skipChance, 0.0f, 1.0f))
+        {
+            const float slipMs = (nextRand01() < 0.5f) ? 125.0f : 250.0f;
+            const float dir = (nextRand01() < 0.5f) ? 1.0f : -1.0f;
+            startDelay = std::clamp (startDelay + dir * slipMs * 0.001f * static_cast<float> (sampleRate),
+                                     extraAdvance, maxStartDelay);
+        }
 
         double startIdx = static_cast<double> (writePos) - static_cast<double> (startDelay);
         while (startIdx < 0.0)
             startIdx += static_cast<double> (bufferSize);
         g.readPos = startIdx;
 
-        // Stereo spread: 0.0 = centered mono, 1.0 = wide stereo field
         const float spread = std::clamp (stereoSpread, 0.0f, 1.0f);
         const float rawPos = ((static_cast<float> (index) + nextRand01()) / static_cast<float> (kNumGrains)) - 0.5f;
         const float pan = std::clamp (0.5f + rawPos * spread, 0.05f, 0.95f);
@@ -240,6 +295,7 @@ private:
     int writePos = 0;
     float recordLength = 44100.0f;
 
+    int lastIntervalMode = kOctPlusFifth;
     std::array<Grain, kNumGrains> grains {};
     uint32_t rngState = 0x5A9C10D3u;
 };

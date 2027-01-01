@@ -8,10 +8,10 @@
 namespace sagcloud
 {
 
-// Drift (Slow Random Pitch Wobble):
+// Drift (Slow Random Pitch Wobble + Stereo Phase Drift):
 // - Combines configurable Wow LFO + Flutter LFO + low-frequency filtered random noise
-// - Modulates both the main stereo tape delay line AND exposes pitch-ratio wobble for Cloud grains
-// - Supports configurable L/R analog component rate mismatch for organic stereo width
+// - Phase Offset (0-180 deg) decouples L/R wow & flutter LFO phases so stereo width breathes
+// - Supports configurable L/R analog component rate mismatch
 class DriftModulator
 {
 public:
@@ -19,7 +19,6 @@ public:
     {
         sampleRate = std::max (8000.0, newSampleRate);
 
-        // 50 ms power-of-2 stereo delay line for tape wow/flutter
         const int minSize = static_cast<int> (std::ceil (sampleRate * 0.05)) + 16;
         bufferSize = 1;
         while (bufferSize < minSize)
@@ -42,9 +41,9 @@ public:
         writePos = 0;
 
         wowPhaseL = 0.0f;
-        wowPhaseR = 1.17f;
+        wowPhaseR = 0.0f;
         flutterPhaseL = 0.0f;
-        flutterPhaseR = 2.09f;
+        flutterPhaseR = 0.0f;
 
         rngL = 0x13579BDFu;
         rngR = 0x2468ACE1u;
@@ -60,13 +59,15 @@ public:
                                    float wowDepth,
                                    float flutterRateHz,
                                    float flutterDepth,
+                                   float phaseOffsetDeg,
                                    float lrOffsetNorm) noexcept
     {
         constexpr float kTwoPi = 6.28318530717958647692f;
+        constexpr float kDegToRad = 0.01745329251994329577f;
         const float invSr = kTwoPi / static_cast<float> (sampleRate);
 
-        // L/R analog component mismatch: 0.5 -> ~3.1%, 1.0 -> ~6.2%
         const float mismatch = std::clamp (lrOffsetNorm, 0.0f, 1.0f) * 0.062f;
+        const float phaseOffRad = std::clamp (phaseOffsetDeg, 0.0f, 180.0f) * kDegToRad;
 
         const float wowIncL = std::clamp (wowRateHz, 0.05f, 3.0f) * invSr;
         const float wowIncR = wowIncL * (1.0f + mismatch);
@@ -84,7 +85,6 @@ public:
         flutterPhaseR += fltIncR;
         if (flutterPhaseR >= kTwoPi) flutterPhaseR -= kTwoPi;
 
-        // Low-frequency filtered random walk
         const float whiteL = nextWhite (rngL) * 18.0f;
         const float whiteR = nextWhite (rngR) * 18.0f;
 
@@ -100,8 +100,8 @@ public:
         const float rawL = (0.65f * std::sin (wowPhaseL) + 0.45f * std::clamp (noiseLp2L, -1.2f, 1.2f)) * wD
                          + 0.25f * std::sin (flutterPhaseL) * fD;
 
-        const float rawR = (0.65f * std::sin (wowPhaseR) + 0.45f * std::clamp (noiseLp2R, -1.2f, 1.2f)) * wD
-                         + 0.25f * std::sin (flutterPhaseR) * fD;
+        const float rawR = (0.65f * std::sin (wowPhaseR + phaseOffRad) + 0.45f * std::clamp (noiseLp2R, -1.2f, 1.2f)) * wD
+                         + 0.25f * std::sin (flutterPhaseR + phaseOffRad) * fD;
 
         modL = std::clamp (rawL, -1.0f, 1.0f);
         modR = std::clamp (rawR, -1.0f, 1.0f);
@@ -111,7 +111,7 @@ public:
         pitchRatioR = 1.0f + modR * depth * 0.025f;
     }
 
-    inline void processDelay (float& left, float& right, float driftAmount) noexcept
+    inline void processDelay (float& left, float& right, float driftAmount, float driftStageMix) noexcept
     {
         delayL[static_cast<size_t> (writePos)] = left;
         delayR[static_cast<size_t> (writePos)] = right;
@@ -124,8 +124,12 @@ public:
         const float delaySamplesR = (baseDelayMs + modR * excursionMs) * 0.001f * static_cast<float> (sampleRate);
 
         const float maxD = static_cast<float> (bufferSize - 6);
-        left = readCubic (delayL, std::clamp (delaySamplesL, 2.0f, maxD));
-        right = readCubic (delayR, std::clamp (delaySamplesR, 2.0f, maxD));
+        const float wetL = readCubic (delayL, std::clamp (delaySamplesL, 2.0f, maxD));
+        const float wetR = readCubic (delayR, std::clamp (delaySamplesR, 2.0f, maxD));
+
+        const float m = std::clamp (driftStageMix, 0.0f, 1.0f);
+        left  = left  * (1.0f - m) + wetL * m;
+        right = right * (1.0f - m) + wetR * m;
 
         writePos = (writePos + 1) & bufferMask;
     }
@@ -170,8 +174,8 @@ private:
     int bufferMask = 0;
     int writePos = 0;
 
-    float wowPhaseL = 0.0f, wowPhaseR = 1.17f;
-    float flutterPhaseL = 0.0f, flutterPhaseR = 2.09f;
+    float wowPhaseL = 0.0f, wowPhaseR = 0.0f;
+    float flutterPhaseL = 0.0f, flutterPhaseR = 0.0f;
 
     float noiseFilterCoeffL = 0.999f;
     float noiseFilterCoeffR = 0.999f;

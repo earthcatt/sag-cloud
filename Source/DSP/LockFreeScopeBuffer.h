@@ -14,6 +14,9 @@ struct ScopeTelemetry
     std::atomic<float> sagLevel { 0.0f };
     std::atomic<float> driftX { 0.0f };
     std::atomic<float> driftY { 0.0f };
+    std::atomic<float> glideRatio { 1.0f };
+    std::atomic<bool>  scratchActive { false };
+    std::atomic<float> scratchVelocity { 0.0f };
     std::array<std::atomic<float>, kNumGrains> grainPos {};
     std::array<std::atomic<float>, kNumGrains> grainAmp {};
 };
@@ -44,7 +47,6 @@ public:
         writeIndex.store (idx + 1, std::memory_order_release);
     }
 
-    // Copies the most recent `count` samples (oldest -> newest) into `dest`.
     void copyLatestSamples (float* dest, uint32_t count) const noexcept
     {
         if (count == 0 || dest == nullptr)

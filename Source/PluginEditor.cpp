@@ -54,11 +54,10 @@ void KanagawaConsoleLookAndFeel::drawRotarySlider (juce::Graphics& g,
     const bool isLarge = (maxR >= 29.0f);
 
     const float tickOuterR = maxR - 1.5f;
-    const float tickInnerR = tickOuterR - (isLarge ? 4.5f : 3.2f);
-    const float capR       = tickInnerR - (isLarge ? 3.5f : 2.5f);
+    const float tickInnerR = tickOuterR - (isLarge ? 4.5f : 3.0f);
+    const float capR       = tickInnerR - (isLarge ? 3.5f : 2.2f);
     const float angle      = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
-    // 11 radial vintage instrument tick marks around the outside
     constexpr int kNumTicks = 11;
     for (int i = 0; i < kNumTicks; ++i)
     {
@@ -69,29 +68,26 @@ void KanagawaConsoleLookAndFeel::drawRotarySlider (juce::Graphics& g,
         const bool isActiveTick = (norm <= sliderPosProportional + 0.01f);
 
         g.setColour (isActiveTick ? kanagawa::kOniViolet : kanagawa::kSumiInk4);
-        const float inner = (i == 0 || i == kNumTicks - 1 || i == kNumTicks / 2) ? (tickInnerR - 1.0f) : tickInnerR;
+        const float inner = (i == 0 || i == kNumTicks - 1 || i == kNumTicks / 2) ? (tickInnerR - 0.9f) : tickInnerR;
         g.drawLine (centre.x + sinA * inner, centre.y + cosA * inner,
                     centre.x + sinA * tickOuterR, centre.y + cosA * tickOuterR,
                     1.0f);
     }
 
-    // Matte dial cap (#16161D) with crisp 1px #54546D rim
     g.setColour (kanagawa::kSumiInk0);
     g.fillEllipse (centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f);
 
     g.setColour (slider.isMouseOverOrDragging() ? kanagawa::kOniViolet : kanagawa::kSumiInk4);
     g.drawEllipse (centre.x - capR, centre.y - capR, capR * 2.0f, capR * 2.0f, 1.0f);
 
-    // Thin matte active arc directly along the cap rim (no glow)
     if (sliderPosProportional > 0.001f)
     {
         juce::Path valArc;
         valArc.addCentredArc (centre.x, centre.y, capR, capR, 0.0f, rotaryStartAngle, angle, true);
         g.setColour (kanagawa::kOniViolet);
-        g.strokePath (valArc, juce::PathStrokeType (1.6f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
+        g.strokePath (valArc, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
     }
 
-    // Sharp matte #957FB8 pointer needle / wedge
     const float sinA = std::sin (angle);
     const float cosA = -std::cos (angle);
     const float perpX = cosA;
@@ -99,7 +95,7 @@ void KanagawaConsoleLookAndFeel::drawRotarySlider (juce::Graphics& g,
 
     const float tipR   = capR - 1.0f;
     const float baseR  = capR * 0.42f;
-    const float halfW  = isLarge ? 2.1f : 1.5f;
+    const float halfW  = isLarge ? 2.1f : 1.4f;
 
     juce::Path needle;
     needle.startNewSubPath (centre.x + sinA * tipR, centre.y + cosA * tipR);
@@ -110,8 +106,7 @@ void KanagawaConsoleLookAndFeel::drawRotarySlider (juce::Graphics& g,
     g.setColour (kanagawa::kOniViolet);
     g.fillPath (needle);
 
-    // Numeric monospace readout centered in the dial cap
-    g.setFont (makeMonoFont (isLarge ? 10.5f : 9.0f, false));
+    g.setFont (makeMonoFont (isLarge ? 10.5f : 8.5f, false));
     g.setColour (slider.isMouseOverOrDragging() ? kanagawa::kFujiWhite : kanagawa::kFujiWhite.withAlpha (0.88f));
 
     const juce::String valueText = slider.getTextFromValue (slider.getValue());
@@ -128,22 +123,19 @@ void KanagawaConsoleLookAndFeel::drawToggleButton (juce::Graphics& g,
                                                    bool shouldDrawButtonAsHighlighted,
                                                    bool /*shouldDrawButtonAsDown*/)
 {
-    // Avionics recessed rectangular rocker toggle (fills matte #E6C384 when latched)
     const auto outer = button.getLocalBounds().toFloat().reduced (0.5f);
     const bool on = button.getToggleState();
 
-    // Recessed bezel housing
     g.setColour (kanagawa::kSumiInk0);
     g.fillRect (outer);
     g.setColour (shouldDrawButtonAsHighlighted ? kanagawa::kOniViolet : kanagawa::kSumiInk4);
     g.drawRect (outer, 1.0f);
 
-    const auto inner = outer.reduced (2.5f);
+    const auto inner = outer.reduced (2.0f);
     if (on)
     {
         g.setColour (kanagawa::kCarpYellow);
         g.fillRect (inner);
-        g.setColour (kanagawa::kSumiInk0);
     }
     else
     {
@@ -151,20 +143,18 @@ void KanagawaConsoleLookAndFeel::drawToggleButton (juce::Graphics& g,
         g.fillRect (inner);
         g.setColour (kanagawa::kSumiInk4.withAlpha (0.65f));
         g.drawRect (inner, 1.0f);
-        g.setColour (shouldDrawButtonAsHighlighted ? kanagawa::kFujiWhite : kanagawa::kFujiGray);
     }
 
-    // Small rocker notch indicator bar on left
-    const float notchX = inner.getX() + 5.0f;
-    const float notchY = inner.getCentreY() - 4.0f;
+    const float notchX = inner.getX() + 4.0f;
+    const float notchY = inner.getCentreY() - 3.5f;
     g.setColour (on ? kanagawa::kSumiInk0 : kanagawa::kSumiInk4);
-    g.fillRect (notchX, notchY, 2.5f, 8.0f);
+    g.fillRect (notchX, notchY, 2.0f, 7.0f);
 
-    auto font = makeMonoFont (10.5f, on);
-    font.setExtraKerningFactor (0.12f);
+    auto font = makeMonoFont (9.5f, on);
+    font.setExtraKerningFactor (0.10f);
     g.setFont (font);
     g.setColour (on ? kanagawa::kSumiInk0 : (shouldDrawButtonAsHighlighted ? kanagawa::kFujiWhite : kanagawa::kFujiGray));
-    g.drawFittedText (button.getButtonText(), inner.toNearestInt().withTrimmedLeft (8), juce::Justification::centred, 1);
+    g.drawFittedText (button.getButtonText(), inner.toNearestInt().withTrimmedLeft (7), juce::Justification::centred, 1);
 }
 
 void KanagawaConsoleLookAndFeel::drawButtonBackground (juce::Graphics& g,
@@ -220,12 +210,12 @@ void KanagawaConsoleLookAndFeel::drawComboBox (juce::Graphics& g,
     g.setColour (hovered ? kanagawa::kOniViolet : kanagawa::kSumiInk4);
     g.drawRect (r, 1.0f);
 
-    const float cx = static_cast<float> (width) - 11.0f;
+    const float cx = static_cast<float> (width) - 10.0f;
     const float cy = static_cast<float> (height) * 0.5f;
     juce::Path arrow;
-    arrow.startNewSubPath (cx - 3.5f, cy - 1.5f);
-    arrow.lineTo (cx, cy + 2.0f);
-    arrow.lineTo (cx + 3.5f, cy - 1.5f);
+    arrow.startNewSubPath (cx - 3.0f, cy - 1.5f);
+    arrow.lineTo (cx, cy + 1.8f);
+    arrow.lineTo (cx + 3.0f, cy - 1.5f);
 
     g.setColour (hovered ? kanagawa::kFujiWhite : kanagawa::kFujiGray);
     g.strokePath (arrow, juce::PathStrokeType (1.1f));
@@ -233,8 +223,8 @@ void KanagawaConsoleLookAndFeel::drawComboBox (juce::Graphics& g,
 
 void KanagawaConsoleLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
-    label.setBounds (7, 1, box.getWidth() - 22, box.getHeight() - 2);
-    label.setFont (makeMonoFont (10.5f));
+    label.setBounds (6, 1, box.getWidth() - 20, box.getHeight() - 2);
+    label.setFont (makeMonoFont (10.0f));
     label.setColour (juce::Label::textColourId, kanagawa::kFujiWhite);
 }
 
@@ -299,7 +289,7 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     setLookAndFeel (&consoleLnf);
     setSize (kWidth, kCollapsedHeight);
 
-    // --- Header Preset Browser (16 categorized presets + < > + SAVE / LOAD) ---
+    // --- Header Preset Browser ---
     prevPresetBtn.onClick = [this] { cyclePreset (-1); };
     nextPresetBtn.onClick = [this] { cyclePreset (1); };
     savePresetBtn.onClick = [this] { saveUserPreset(); };
@@ -346,35 +336,46 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     setupDial (driftSlider, driftLabel, "[ DRF ]", 0.58, "DRIFT // slow wow & flutter tape pitch wander", true);
     setupDial (murkSlider,  murkLabel,  "[ MRK ]", 0.62, "MURK // warm tape saturation & dark resonant low-pass", true);
 
-    setupDrawerButton (sagDrawerBtn,   ActiveDrawer::Sag,   "SAG BAY // expand input trim, envelope, pitch & choke");
-    setupDrawerButton (cloudDrawerBtn, ActiveDrawer::Cloud, "CLOUD BAY // expand grain size, density, intervals & freeze");
-    setupDrawerButton (driftDrawerBtn, ActiveDrawer::Drift, "DRIFT BAY // expand independent wow & flutter rates");
-    setupDrawerButton (murkDrawerBtn,  ActiveDrawer::Murk,  "MURK BAY // expand filter cutoff, Q, drive, grit & L/R offset");
+    setupDrawerButton (sagDrawerBtn,      ActiveDrawer::Sag,      "SAG BAY // mix, input gain, attack, release, pitch & choke");
+    setupDrawerButton (cloudDrawerBtn,    ActiveDrawer::Cloud,    "CLOUD BAY // mix, grain size, scatter, smear, skip & freeze");
+    setupDrawerButton (driftDrawerBtn,    ActiveDrawer::Drift,    "DRIFT BAY // mix, wow/flutter rates & L/R phase offset");
+    setupDrawerButton (murkDrawerBtn,     ActiveDrawer::Murk,     "MURK BAY // mix, cutoff, Q, drive, grit & L/R offset");
+    setupDrawerButton (feedbackDrawerBtn, ActiveDrawer::Feedback, "FEEDBACK BAY // mix, delay tap, amount & HPF/LPF loop haze");
+    setupDrawerButton (halfTimeDrawerBtn, ActiveDrawer::HalfTime, "HALF-TIME & SCRATCH BAY // speed ratio, glide, reverse & scrub");
 
     // --- Row 2: Utility Strip ---
-    setupDial (mixSlider,      mixLabel,      "[ MIX ]", 0.85, "MIX // parallel wet/dry blend with unprocessed input", false);
+    setupDial (mixSlider,      mixLabel,      "[ MIX ]", 0.85, "MASTER MIX // global parallel wet/dry blend", false);
     setupDial (feedbackSlider, feedbackLabel, "[ FBK ]", 0.24, "FEEDBACK // routes darkened output back into cloud & tape", false);
     setupDial (outputSlider,   outputLabel,   "[ OUT ]", 0.00, "OUTPUT // final trim before -0.5 dBFS soft safety limiter", false);
 
     halfTimeButton.setClickingTogglesState (true);
     addAndMakeVisible (halfTimeButton);
-    tooltipMap[&halfTimeButton] = "HALF-TIME // 0.5x syrupy varispeed pitch-drop buffer";
+    tooltipMap[&halfTimeButton] = "HALF-TIME // syrupy varispeed pitch-drop with motor glide";
 
-    // --- SAG Drawer Controls ---
-    setupDial (inputGainSlider,  inputGainLabel,  "IN GAIN",  0.0,  "IN GAIN // push quiet tracks harder into Sag or tame hot buses", false);
-    setupDial (sagAttackSlider,  sagAttackLabel,  "ATTACK",   12.0, "ATTACK // how quickly loud transients pull pitch down", false);
-    setupDial (sagReleaseSlider, sagReleaseLabel, "RELEASE",  240.0,"RELEASE // battery recovery time back to true pitch", false);
-    setupDial (sagPitchSlider,   sagPitchLabel,   "PITCH",    65.0, "PITCH DEPTH // maximum downward pitch droop in cents", false);
-    setupDial (sagChokeSlider,   sagChokeLabel,   "CHOKE",    0.50, "CHOKE // soft-knee voltage compression & saturation bite", false);
+    scratchButton.setClickingTogglesState (true);
+    addAndMakeVisible (scratchButton);
+    tooltipMap[&scratchButton] = "SCRATCH // automation-driven vinyl scrub trigger (Ableton lane)";
 
-    // --- CLOUD Drawer Controls ---
-    setupDial (cloudSizeSlider,    cloudSizeLabel,    "SIZE",    260.0, "GRAIN SIZE // length of each overlapping granular window", false);
-    setupDial (cloudDensitySlider, cloudDensityLabel, "DENSITY", 6.0,   "DENSITY // active simultaneous granular read heads (1-6)", false);
-    setupDial (cloudSpreadSlider,  cloudSpreadLabel,  "SPREAD",  0.65,  "SPREAD // stereo width of scattered tonal grains", false);
+    // --- Drawer 1: SAG (6 dials) ---
+    setupDial (sagMixSlider,     sagMixLabel,     "MIX",     1.0,  "SAG MIX // parallel wet/dry blend for Sag stage", false);
+    setupDial (inputGainSlider,  inputGainLabel,  "IN GAIN", 0.0,  "IN GAIN // push quiet tracks into Sag or pull back hot buses", false);
+    setupDial (sagAttackSlider,  sagAttackLabel,  "ATTACK",  12.0, "ATTACK // how quickly loud transients pull pitch down", false);
+    setupDial (sagReleaseSlider, sagReleaseLabel, "RELEASE", 240.0,"RELEASE // battery recovery time back to true pitch", false);
+    setupDial (sagPitchSlider,   sagPitchLabel,   "PITCH",   65.0, "PITCH DEPTH // maximum downward pitch droop in cents", false);
+    setupDial (sagChokeSlider,   sagChokeLabel,   "CHOKE",   0.50, "CHOKE // soft-knee voltage compression & saturation bite", false);
+
+    // --- Drawer 2: CLOUD (2 rows) ---
+    setupDial (cloudMixSlider,     cloudMixLabel,     "MIX",     1.0,  "CLOUD MIX // parallel wet/dry blend for Cloud stage", false);
+    setupDial (cloudSizeSlider,    cloudSizeLabel,    "SIZE",    260.0,"GRAIN SIZE // length of each overlapping granular window", false);
+    setupDial (cloudDensitySlider, cloudDensityLabel, "DENSITY", 6.0,  "DENSITY // active simultaneous granular read heads (1-6)", false);
+    setupDial (cloudSpreadSlider,  cloudSpreadLabel,  "SPREAD",  0.65, "SPREAD // stereo width of scattered tonal grains", false);
+    setupDial (cloudScatterSlider, cloudScatterLabel, "SCATTER", 0.30, "SCATTER // randomizes grain start & timing for broken droplets", false);
+    setupDial (cloudSmearSlider,   cloudSmearLabel,   "SMEAR",   0.80, "SMEAR // morphs crisp micro-chops into blurred ambient washes", false);
+    setupDial (cloudSkipSlider,    cloudSkipLabel,    "SKIP",    0.08, "SKIP // probability of beat-like tonal buffer jumps", false);
 
     cloudIntervalLabel.setText ("INTERVAL", juce::dontSendNotification);
     cloudIntervalLabel.setJustificationType (juce::Justification::centred);
-    cloudIntervalLabel.setFont (consoleLnf.makeMonoFont (9.5f));
+    cloudIntervalLabel.setFont (consoleLnf.makeMonoFont (9.0f));
     cloudIntervalLabel.setColour (juce::Label::textColourId, kanagawa::kFujiGray);
     addChildComponent (cloudIntervalLabel);
 
@@ -384,64 +385,131 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
 
     cloudFreezeButton.setClickingTogglesState (true);
     addChildComponent (cloudFreezeButton);
-    tooltipMap[&cloudFreezeButton] = "FREEZE // halts recording to loop current 1s buffer as a drone";
+    tooltipMap[&cloudFreezeButton] = "FREEZE // halts recording to loop current 1s buffer as a bed";
 
-    // --- DRIFT Drawer Controls ---
+    // --- Drawer 3: DRIFT (6 dials) ---
+    setupDial (driftMixSlider,          driftMixLabel,          "MIX",     1.0,  "DRIFT MIX // parallel wet/dry blend for tape Drift stage", false);
     setupDial (driftWowRateSlider,      driftWowRateLabel,      "WOW HZ",  0.34, "WOW RATE // speed of slow tape capstan pitch drift", false);
     setupDial (driftWowDepthSlider,     driftWowDepthLabel,     "WOW AMT", 0.75, "WOW DEPTH // intensity of slow wow & random walk", false);
     setupDial (driftFlutterRateSlider,  driftFlutterRateLabel,  "FLT HZ",  3.15, "FLUTTER RATE // speed of faster motor vibration wobble", false);
     setupDial (driftFlutterDepthSlider, driftFlutterDepthLabel, "FLT AMT", 0.30, "FLUTTER DEPTH // intensity of high-rate tape flutter", false);
+    setupDial (driftPhaseSlider,        driftPhaseLabel,        "PHASE",   60.0, "PHASE OFFSET // decouples L/R wow & flutter phases (0-180 deg)", false);
 
-    // --- MURK Drawer Controls ---
-    setupDial (murkCutoffSlider,   murkCutoffLabel,   "CUTOFF", 12000.0,"CUTOFF // upper ceiling for the dark resonant low-pass", false);
-    setupDial (murkResSlider,      murkResLabel,      "RES Q",  0.85,   "RESONANCE // filter peak emphasis at the cutoff edge", false);
-    setupDial (murkDriveSlider,    murkDriveLabel,    "DRIVE",  0.55,   "DRIVE // asymmetric tape saturation warmth & harmonics", false);
-    setupDial (murkGritSlider,     murkGritLabel,     "GRIT",   0.35,   "GRIT // subtle upper-band sample-and-hold lo-fi dust", false);
-    setupDial (murkLrOffsetSlider, murkLrOffsetLabel, "L/R OFF",0.50,   "L/R OFFSET // analog component mismatch for organic width", false);
+    // --- Drawer 4: MURK (6 dials) ---
+    setupDial (murkMixSlider,      murkMixLabel,      "MIX",     1.0,    "MURK MIX // parallel wet/dry blend for tape saturation & LPF", false);
+    setupDial (murkCutoffSlider,   murkCutoffLabel,   "CUTOFF",  12000.0,"CUTOFF // upper ceiling for the dark resonant low-pass", false);
+    setupDial (murkResSlider,      murkResLabel,      "RES Q",   0.85,   "RESONANCE // filter peak emphasis at the cutoff edge", false);
+    setupDial (murkDriveSlider,    murkDriveLabel,    "DRIVE",   0.55,   "DRIVE // asymmetric tape saturation warmth & harmonics", false);
+    setupDial (murkGritSlider,     murkGritLabel,     "GRIT",    0.35,   "GRIT // subtle upper-band sample-and-hold lo-fi dust", false);
+    setupDial (murkLrOffsetSlider, murkLrOffsetLabel, "L/R OFF", 0.50,   "L/R OFFSET // analog component mismatch for organic width", false);
 
-    // Hide drawer widgets initially
+    // --- Drawer 5: FEEDBACK (5 dials) ---
+    setupDial (fbMixSlider,    fbMixLabel,    "MIX",    1.0,    "FEEDBACK MIX // parallel wet/dry blend for feedback return", false);
+    setupDial (fbDelaySlider,  fbDelayLabel,  "DELAY",  210.0,  "DELAY TAP // feedback loop tap offset in milliseconds", false);
+    setupDial (fbAmountSlider, fbAmountLabel, "AMOUNT", 0.24,   "AMOUNT // feedback loop regeneration intensity", false);
+    setupDial (fbHpfSlider,    fbHpfLabel,    "HPF",    180.0,  "LOOP HPF // cuts muddy lows inside feedback for warm haze", false);
+    setupDial (fbLpfSlider,    fbLpfLabel,    "LPF",    3800.0, "LOOP LPF // rolls off highs inside feedback so repeats melt", false);
+
+    // --- Drawer 6: HALF-TIME & VINYL SCRATCH (2 rows) ---
+    setupDial (halfTimeMixSlider,    halfTimeMixLabel,    "MIX",    1.0,   "HALF-TIME MIX // parallel wet/dry blend for Varispeed stage", false);
+    setupDial (halfTimeWindowSlider, halfTimeWindowLabel, "WINDOW", 400.0, "WINDOW // dual-head Hann crossfade grain length (ms)", false);
+    setupDial (glideTimeSlider,      glideTimeLabel,      "GLIDE",  240.0, "GLIDE TIME // cassette-motor pitch slew on Half-Time & Intervals", false);
+
+    halfTimeRatioLabel.setText ("RATIO", juce::dontSendNotification);
+    halfTimeRatioLabel.setJustificationType (juce::Justification::centred);
+    halfTimeRatioLabel.setFont (consoleLnf.makeMonoFont (9.0f));
+    halfTimeRatioLabel.setColour (juce::Label::textColourId, kanagawa::kFujiGray);
+    addChildComponent (halfTimeRatioLabel);
+
+    halfTimeRatioBox.addItemList ({ "0.5x", "0.75x", "0.25x" }, 1);
+    addChildComponent (halfTimeRatioBox);
+    tooltipMap[&halfTimeRatioBox] = "SPEED RATIO // selects 0.5x, 0.75x, or 0.25x playback speed";
+
+    halfTimeReverseButton.setClickingTogglesState (true);
+    addChildComponent (halfTimeReverseButton);
+    tooltipMap[&halfTimeReverseButton] = "REVERSE // flips Varispeed read heads backward through buffer";
+
+    setupDial (scratchMixSlider,   scratchMixLabel,   "SCR MIX", 1.0,   "SCRATCH MIX // parallel wet/dry blend for Vinyl Scratch", false);
+    setupDial (scratchRateSlider,  scratchRateLabel,  "RATE",    1.5,   "SCRATCH RATE // forward/backward scrub velocity when triggered", false);
+    setupDial (scratchDepthSlider, scratchDepthLabel, "DEPTH",   120.0, "SCRATCH DEPTH // circular buffer slice length (20-250 ms)", false);
+
+    scratchPatternLabel.setText ("PATTERN", juce::dontSendNotification);
+    scratchPatternLabel.setJustificationType (juce::Justification::centred);
+    scratchPatternLabel.setFont (consoleLnf.makeMonoFont (9.0f));
+    scratchPatternLabel.setColour (juce::Label::textColourId, kanagawa::kFujiGray);
+    addChildComponent (scratchPatternLabel);
+
+    scratchPatternBox.addItemList ({ "Rewind Dip", "Baby Scratch", "Drag Stop" }, 1);
+    addChildComponent (scratchPatternBox);
+    tooltipMap[&scratchPatternBox] = "PATTERN // scrub curve fired by automation scratchTrigger";
+
     updateDrawerVisibility();
 
     // --- Bind all APVTS Attachments ---
     auto& apvts = audioProcessor.getAPVTS();
-    sagAttach      = std::make_unique<SliderAttach> (apvts, "sag",      sagSlider);
-    cloudAttach    = std::make_unique<SliderAttach> (apvts, "cloud",    cloudSlider);
-    driftAttach    = std::make_unique<SliderAttach> (apvts, "drift",    driftSlider);
-    murkAttach     = std::make_unique<SliderAttach> (apvts, "murk",     murkSlider);
-    mixAttach      = std::make_unique<SliderAttach> (apvts, "mix",      mixSlider);
-    feedbackAttach = std::make_unique<SliderAttach> (apvts, "feedback", feedbackSlider);
-    outputAttach   = std::make_unique<SliderAttach> (apvts, "output",   outputSlider);
-    halfTimeAttach = std::make_unique<ButtonAttach> (apvts, "halftime", halfTimeButton);
+    sagAttach            = std::make_unique<SliderAttach> (apvts, "sag",            sagSlider);
+    cloudAttach          = std::make_unique<SliderAttach> (apvts, "cloud",          cloudSlider);
+    driftAttach          = std::make_unique<SliderAttach> (apvts, "drift",          driftSlider);
+    murkAttach           = std::make_unique<SliderAttach> (apvts, "murk",           murkSlider);
+    mixAttach            = std::make_unique<SliderAttach> (apvts, "mix",            mixSlider);
+    feedbackAttach       = std::make_unique<SliderAttach> (apvts, "feedback",       feedbackSlider);
+    outputAttach         = std::make_unique<SliderAttach> (apvts, "output",         outputSlider);
+    halfTimeAttach       = std::make_unique<ButtonAttach> (apvts, "halftime",       halfTimeButton);
+    scratchTriggerAttach = std::make_unique<ButtonAttach> (apvts, "scratchTrigger", scratchButton);
 
+    sagMixAttach     = std::make_unique<SliderAttach> (apvts, "sagMix",     sagMixSlider);
     inputGainAttach  = std::make_unique<SliderAttach> (apvts, "inputGain",  inputGainSlider);
     sagAttackAttach  = std::make_unique<SliderAttach> (apvts, "sagAttack",  sagAttackSlider);
     sagReleaseAttach = std::make_unique<SliderAttach> (apvts, "sagRelease", sagReleaseSlider);
     sagPitchAttach   = std::make_unique<SliderAttach> (apvts, "sagPitch",   sagPitchSlider);
     sagChokeAttach   = std::make_unique<SliderAttach> (apvts, "sagChoke",   sagChokeSlider);
 
+    cloudMixAttach      = std::make_unique<SliderAttach> (apvts, "cloudMix",      cloudMixSlider);
     cloudSizeAttach     = std::make_unique<SliderAttach> (apvts, "cloudSize",     cloudSizeSlider);
     cloudDensityAttach  = std::make_unique<SliderAttach> (apvts, "cloudDensity",  cloudDensitySlider);
-    cloudIntervalAttach = std::make_unique<ComboAttach>  (apvts, "cloudInterval", cloudIntervalBox);
     cloudSpreadAttach   = std::make_unique<SliderAttach> (apvts, "cloudSpread",   cloudSpreadSlider);
+    cloudScatterAttach  = std::make_unique<SliderAttach> (apvts, "cloudScatter",  cloudScatterSlider);
+    cloudSmearAttach    = std::make_unique<SliderAttach> (apvts, "cloudSmear",    cloudSmearSlider);
+    cloudSkipAttach     = std::make_unique<SliderAttach> (apvts, "cloudSkip",     cloudSkipSlider);
+    cloudIntervalAttach = std::make_unique<ComboAttach>  (apvts, "cloudInterval", cloudIntervalBox);
     cloudFreezeAttach   = std::make_unique<ButtonAttach> (apvts, "cloudFreeze",   cloudFreezeButton);
 
+    driftMixAttach          = std::make_unique<SliderAttach> (apvts, "driftMix",          driftMixSlider);
     driftWowRateAttach      = std::make_unique<SliderAttach> (apvts, "driftWowRate",      driftWowRateSlider);
     driftWowDepthAttach     = std::make_unique<SliderAttach> (apvts, "driftWowDepth",     driftWowDepthSlider);
     driftFlutterRateAttach  = std::make_unique<SliderAttach> (apvts, "driftFlutterRate",  driftFlutterRateSlider);
     driftFlutterDepthAttach = std::make_unique<SliderAttach> (apvts, "driftFlutterDepth", driftFlutterDepthSlider);
+    driftPhaseAttach        = std::make_unique<SliderAttach> (apvts, "driftPhase",        driftPhaseSlider);
 
+    murkMixAttach      = std::make_unique<SliderAttach> (apvts, "murkMix",       murkMixSlider);
     murkCutoffAttach   = std::make_unique<SliderAttach> (apvts, "murkCutoff",    murkCutoffSlider);
     murkResAttach      = std::make_unique<SliderAttach> (apvts, "murkResonance", murkResSlider);
     murkDriveAttach    = std::make_unique<SliderAttach> (apvts, "murkDrive",     murkDriveSlider);
     murkGritAttach     = std::make_unique<SliderAttach> (apvts, "murkGrit",      murkGritSlider);
     murkLrOffsetAttach = std::make_unique<SliderAttach> (apvts, "murkLrOffset",  murkLrOffsetSlider);
 
+    fbMixAttach    = std::make_unique<SliderAttach> (apvts, "fbMix",    fbMixSlider);
+    fbDelayAttach  = std::make_unique<SliderAttach> (apvts, "fbDelay",  fbDelaySlider);
+    fbAmountAttach = std::make_unique<SliderAttach> (apvts, "feedback", fbAmountSlider);
+    fbHpfAttach    = std::make_unique<SliderAttach> (apvts, "fbHpf",    fbHpfSlider);
+    fbLpfAttach    = std::make_unique<SliderAttach> (apvts, "fbLpf",    fbLpfSlider);
+
+    halfTimeMixAttach     = std::make_unique<SliderAttach> (apvts, "halfTimeMix",     halfTimeMixSlider);
+    halfTimeRatioAttach   = std::make_unique<ComboAttach>  (apvts, "halfTimeRatio",   halfTimeRatioBox);
+    halfTimeWindowAttach  = std::make_unique<SliderAttach> (apvts, "halfTimeWindow",  halfTimeWindowSlider);
+    halfTimeReverseAttach = std::make_unique<ButtonAttach> (apvts, "halfTimeReverse", halfTimeReverseButton);
+    glideTimeAttach       = std::make_unique<SliderAttach> (apvts, "glideTime",       glideTimeSlider);
+
+    scratchMixAttach     = std::make_unique<SliderAttach> (apvts, "scratchMix",     scratchMixSlider);
+    scratchPatternAttach = std::make_unique<ComboAttach>  (apvts, "scratchPattern", scratchPatternBox);
+    scratchRateAttach    = std::make_unique<SliderAttach> (apvts, "scratchRate",    scratchRateSlider);
+    scratchDepthAttach   = std::make_unique<SliderAttach> (apvts, "scratchDepth",   scratchDepthSlider);
+
     scopeSamples.fill (0.0f);
     grainPos.fill (0.5f);
     grainAmp.fill (0.0f);
     blipBrightness.fill (0.0f);
 
-    // Lightweight 30 Hz UI & radar timer
     startTimerHz (kTimerHz);
 }
 
@@ -469,8 +537,8 @@ void SagCloudAudioProcessorEditor::setupDial (juce::Slider& slider,
 
     label.setText (text, juce::dontSendNotification);
     label.setJustificationType (juce::Justification::centred);
-    auto font = consoleLnf.makeMonoFont (isLarge ? 10.5f : 9.5f, false);
-    font.setExtraKerningFactor (0.12f);
+    auto font = consoleLnf.makeMonoFont (isLarge ? 10.5f : 9.0f, false);
+    font.setExtraKerningFactor (0.10f);
     label.setFont (font);
     label.setColour (juce::Label::textColourId, isLarge ? kanagawa::kFujiWhite : kanagawa::kFujiGray);
     addAndMakeVisible (label);
@@ -489,18 +557,26 @@ void SagCloudAudioProcessorEditor::toggleDrawer (ActiveDrawer target)
 {
     activeDrawer = (activeDrawer == target) ? ActiveDrawer::None : target;
 
-    sagDrawerBtn.setToggleState   (activeDrawer == ActiveDrawer::Sag,   juce::dontSendNotification);
-    cloudDrawerBtn.setToggleState (activeDrawer == ActiveDrawer::Cloud, juce::dontSendNotification);
-    driftDrawerBtn.setToggleState (activeDrawer == ActiveDrawer::Drift, juce::dontSendNotification);
-    murkDrawerBtn.setToggleState  (activeDrawer == ActiveDrawer::Murk,  juce::dontSendNotification);
+    auto syncBtn = [this] (juce::TextButton& b, ActiveDrawer d)
+    {
+        const bool open = (activeDrawer == d);
+        b.setToggleState (open, juce::dontSendNotification);
+        b.setButtonText (open ? "-" : "+");
+    };
 
-    sagDrawerBtn.setButtonText   (activeDrawer == ActiveDrawer::Sag   ? "-" : "+");
-    cloudDrawerBtn.setButtonText (activeDrawer == ActiveDrawer::Cloud ? "-" : "+");
-    driftDrawerBtn.setButtonText (activeDrawer == ActiveDrawer::Drift ? "-" : "+");
-    murkDrawerBtn.setButtonText  (activeDrawer == ActiveDrawer::Murk  ? "-" : "+");
+    syncBtn (sagDrawerBtn,      ActiveDrawer::Sag);
+    syncBtn (cloudDrawerBtn,    ActiveDrawer::Cloud);
+    syncBtn (driftDrawerBtn,    ActiveDrawer::Drift);
+    syncBtn (murkDrawerBtn,     ActiveDrawer::Murk);
+    syncBtn (feedbackDrawerBtn, ActiveDrawer::Feedback);
+    syncBtn (halfTimeDrawerBtn, ActiveDrawer::HalfTime);
 
     updateDrawerVisibility();
-    setSize (kWidth, activeDrawer == ActiveDrawer::None ? kCollapsedHeight : kExpandedHeight);
+
+    const int targetH = (activeDrawer == ActiveDrawer::None)
+                            ? kCollapsedHeight
+                            : (isTwoRowDrawer() ? kDrawer2RowHeight : kDrawer1RowHeight);
+    setSize (kWidth, targetH);
     repaint();
 }
 
@@ -510,29 +586,56 @@ void SagCloudAudioProcessorEditor::updateDrawerVisibility()
     const bool showCloud = (activeDrawer == ActiveDrawer::Cloud);
     const bool showDrift = (activeDrawer == ActiveDrawer::Drift);
     const bool showMurk  = (activeDrawer == ActiveDrawer::Murk);
+    const bool showFb    = (activeDrawer == ActiveDrawer::Feedback);
+    const bool showHt    = (activeDrawer == ActiveDrawer::HalfTime);
 
-    inputGainSlider.setVisible (showSag);   inputGainLabel.setVisible (showSag);
-    sagAttackSlider.setVisible (showSag);   sagAttackLabel.setVisible (showSag);
-    sagReleaseSlider.setVisible (showSag);  sagReleaseLabel.setVisible (showSag);
-    sagPitchSlider.setVisible (showSag);    sagPitchLabel.setVisible (showSag);
-    sagChokeSlider.setVisible (showSag);    sagChokeLabel.setVisible (showSag);
+    sagMixSlider.setVisible (showSag);     sagMixLabel.setVisible (showSag);
+    inputGainSlider.setVisible (showSag);  inputGainLabel.setVisible (showSag);
+    sagAttackSlider.setVisible (showSag);  sagAttackLabel.setVisible (showSag);
+    sagReleaseSlider.setVisible (showSag); sagReleaseLabel.setVisible (showSag);
+    sagPitchSlider.setVisible (showSag);   sagPitchLabel.setVisible (showSag);
+    sagChokeSlider.setVisible (showSag);   sagChokeLabel.setVisible (showSag);
 
+    cloudMixSlider.setVisible (showCloud);     cloudMixLabel.setVisible (showCloud);
     cloudSizeSlider.setVisible (showCloud);    cloudSizeLabel.setVisible (showCloud);
     cloudDensitySlider.setVisible (showCloud); cloudDensityLabel.setVisible (showCloud);
     cloudSpreadSlider.setVisible (showCloud);  cloudSpreadLabel.setVisible (showCloud);
+    cloudScatterSlider.setVisible (showCloud); cloudScatterLabel.setVisible (showCloud);
+    cloudSmearSlider.setVisible (showCloud);   cloudSmearLabel.setVisible (showCloud);
+    cloudSkipSlider.setVisible (showCloud);    cloudSkipLabel.setVisible (showCloud);
     cloudIntervalBox.setVisible (showCloud);   cloudIntervalLabel.setVisible (showCloud);
     cloudFreezeButton.setVisible (showCloud);
 
+    driftMixSlider.setVisible (showDrift);          driftMixLabel.setVisible (showDrift);
     driftWowRateSlider.setVisible (showDrift);      driftWowRateLabel.setVisible (showDrift);
     driftWowDepthSlider.setVisible (showDrift);     driftWowDepthLabel.setVisible (showDrift);
     driftFlutterRateSlider.setVisible (showDrift);  driftFlutterRateLabel.setVisible (showDrift);
     driftFlutterDepthSlider.setVisible (showDrift); driftFlutterDepthLabel.setVisible (showDrift);
+    driftPhaseSlider.setVisible (showDrift);        driftPhaseLabel.setVisible (showDrift);
 
+    murkMixSlider.setVisible (showMurk);      murkMixLabel.setVisible (showMurk);
     murkCutoffSlider.setVisible (showMurk);   murkCutoffLabel.setVisible (showMurk);
     murkResSlider.setVisible (showMurk);      murkResLabel.setVisible (showMurk);
     murkDriveSlider.setVisible (showMurk);    murkDriveLabel.setVisible (showMurk);
     murkGritSlider.setVisible (showMurk);     murkGritLabel.setVisible (showMurk);
     murkLrOffsetSlider.setVisible (showMurk); murkLrOffsetLabel.setVisible (showMurk);
+
+    fbMixSlider.setVisible (showFb);    fbMixLabel.setVisible (showFb);
+    fbDelaySlider.setVisible (showFb);  fbDelayLabel.setVisible (showFb);
+    fbAmountSlider.setVisible (showFb); fbAmountLabel.setVisible (showFb);
+    fbHpfSlider.setVisible (showFb);    fbHpfLabel.setVisible (showFb);
+    fbLpfSlider.setVisible (showFb);    fbLpfLabel.setVisible (showFb);
+
+    halfTimeMixSlider.setVisible (showHt);    halfTimeMixLabel.setVisible (showHt);
+    halfTimeRatioBox.setVisible (showHt);     halfTimeRatioLabel.setVisible (showHt);
+    halfTimeWindowSlider.setVisible (showHt); halfTimeWindowLabel.setVisible (showHt);
+    glideTimeSlider.setVisible (showHt);      glideTimeLabel.setVisible (showHt);
+    halfTimeReverseButton.setVisible (showHt);
+
+    scratchMixSlider.setVisible (showHt);   scratchMixLabel.setVisible (showHt);
+    scratchPatternBox.setVisible (showHt);  scratchPatternLabel.setVisible (showHt);
+    scratchRateSlider.setVisible (showHt);  scratchRateLabel.setVisible (showHt);
+    scratchDepthSlider.setVisible (showHt); scratchDepthLabel.setVisible (showHt);
 }
 
 void SagCloudAudioProcessorEditor::cyclePreset (int delta)
@@ -590,7 +693,6 @@ void SagCloudAudioProcessorEditor::loadUserPreset()
 
 void SagCloudAudioProcessorEditor::timerCallback()
 {
-    // 1. Pull latest waveform & telemetry
     audioProcessor.getScopeBuffer().copyLatestSamples (scopeSamples.data(), kScopePoints);
 
     const auto& tel = audioProcessor.getTelemetry();
@@ -600,30 +702,45 @@ void SagCloudAudioProcessorEditor::timerCallback()
     smoothedDriftX = smoothedDriftX * 0.84f + tel.driftX.load (std::memory_order_relaxed) * 0.16f;
     smoothedDriftY = smoothedDriftY * 0.84f + tel.driftY.load (std::memory_order_relaxed) * 0.16f;
 
-    // 2. Advance rotating radar sweep arm:
-    //    Slows down when Sag hits hard; drops to 0.5x speed when HALF-TIME is active
+    currentGlideRatio     = tel.glideRatio.load (std::memory_order_relaxed);
+    scratchActiveVisual   = tel.scratchActive.load (std::memory_order_relaxed);
+    scratchVelocityVisual = tel.scratchVelocity.load (std::memory_order_relaxed);
+
+    // Advance rotating radar sweep arm:
+    // - Smoothly ramps speed with Glide ratio (instead of snapping on Half-Time toggle)
+    // - Slows down when Sag hits hard
+    // - Snaps backward/forward in sync with Vinyl Scratch scrub velocity + matte #E6C384 flash
     constexpr float kTwoPi = juce::MathConstants<float>::twoPi;
     const float prevSweep = sweepAngle;
-    float baseSpeedRadPerSec = 1.45f; // ~4.3s per revolution (classic weather radar)
-    if (halfTimeButton.getToggleState())
-        baseSpeedRadPerSec *= 0.5f;
-    baseSpeedRadPerSec *= std::clamp (1.0f - smoothedSagVisual * 0.65f, 0.25f, 1.0f);
 
-    sweepAngle += baseSpeedRadPerSec / static_cast<float> (kTimerHz);
-    if (sweepAngle >= kTwoPi)
-        sweepAngle -= kTwoPi;
+    if (scratchActiveVisual)
+    {
+        sweepAngle += scratchVelocityVisual * 0.28f;
+        scratchFlashAlpha = std::min (1.0f, scratchFlashAlpha + 0.45f);
+    }
+    else
+    {
+        float speedRadPerSec = 1.45f * std::clamp (currentGlideRatio, 0.20f, 1.0f);
+        speedRadPerSec *= std::clamp (1.0f - smoothedSagVisual * 0.65f, 0.25f, 1.0f);
+        sweepAngle += speedRadPerSec / static_cast<float> (kTimerHz);
+        scratchFlashAlpha *= 0.82f;
+    }
 
-    // 3. Update Cloud grain radar blips (brighten when sweep arm passes over them, then decay)
+    while (sweepAngle >= kTwoPi) sweepAngle -= kTwoPi;
+    while (sweepAngle < 0.0f)    sweepAngle += kTwoPi;
+
+    jitterPhase += 0.11f;
+    if (jitterPhase >= kTwoPi) jitterPhase -= kTwoPi;
+
+    // Update Cloud grain radar blips
     const float cloudMix = static_cast<float> (cloudSlider.getValue());
     for (size_t i = 0; i < sagcloud::ScopeTelemetry::kNumGrains; ++i)
     {
         grainPos[i] = tel.grainPos[i].load (std::memory_order_relaxed);
         grainAmp[i] = tel.grainAmp[i].load (std::memory_order_relaxed);
 
-        // Deterministic polar bearing per grain tap distributed around the 360° scope
         const float blipAngle = std::fmod (static_cast<float> (i) * 1.0471975f + grainPos[i] * 0.9f, kTwoPi);
 
-        // Check if sweep arm just crossed blipAngle
         bool crossed = false;
         if (sweepAngle >= prevSweep)
             crossed = (blipAngle >= prevSweep && blipAngle <= sweepAngle);
@@ -633,17 +750,16 @@ void SagCloudAudioProcessorEditor::timerCallback()
         if (crossed && cloudMix > 0.02f && grainAmp[i] > 0.05f)
             blipBrightness[i] = std::clamp (0.45f + cloudMix * 0.55f, 0.0f, 1.0f);
         else
-            blipBrightness[i] *= 0.94f; // smooth phosphor-like matte decay
+            blipBrightness[i] *= 0.94f;
     }
 
-    // 4. 2.0-second delayed hover tooltip tracker
+    // 2.0-second delayed hover tooltip tracker
     const auto& mouseSource = juce::Desktop::getInstance().getMainMouseSource();
     juce::Component* underMouse = mouseSource.getComponentUnderMouse();
     const bool isDragging = mouseSource.isDragging() || juce::ModifierKeys::getCurrentModifiers().isAnyMouseButtonDown();
 
     if (underMouse != nullptr && ! isDragging)
     {
-        // Walk up if hovering a child label inside a ComboBox
         juce::Component* target = underMouse;
         while (target != nullptr && target != this && tooltipMap.find (target) == tooltipMap.end())
             target = target->getParentComponent();
@@ -697,7 +813,6 @@ void SagCloudAudioProcessorEditor::timerCallback()
         }
     }
 
-    // Repaint upper instrument bay (radar + telemetry readouts)
     repaint (0, 38, getWidth(), 196);
 }
 
@@ -708,28 +823,23 @@ void SagCloudAudioProcessorEditor::resized()
 
     // Header right: Preset Browser [<] [ComboBox] [>] [SAVE] [LOAD]
     int rx = getWidth() - pad;
-    loadPresetBtn.setBounds (rx - 44, 8, 44, 22);
-    rx -= 48;
-    savePresetBtn.setBounds (rx - 44, 8, 44, 22);
-    rx -= 52;
-    nextPresetBtn.setBounds (rx - 22, 8, 22, 22);
-    rx -= 24;
-    presetBox.setBounds (rx - 166, 8, 166, 22);
-    rx -= 168;
+    loadPresetBtn.setBounds (rx - 44, 8, 44, 22); rx -= 48;
+    savePresetBtn.setBounds (rx - 44, 8, 44, 22); rx -= 52;
+    nextPresetBtn.setBounds (rx - 22, 8, 22, 22); rx -= 24;
+    presetBox.setBounds     (rx - 166, 8, 166, 22); rx -= 168;
     prevPresetBtn.setBounds (rx - 22, 8, 22, 22);
 
-    // Top Center: 180 x 180 Round Retro Radar Console Scope
+    // Top Center: 180 x 180 Round Retro Radar Scope
     constexpr float radarSize = 180.0f;
     radarArea = juce::Rectangle<float> ((static_cast<float> (getWidth()) - radarSize) * 0.5f,
                                         static_cast<float> (headerH + 8),
-                                        radarSize,
-                                        radarSize);
+                                        radarSize, radarSize);
 
     // Control Deck (Row 1 + Row 2)
     deckArea = juce::Rectangle<float> (static_cast<float> (pad),
                                        radarArea.getBottom() + 12.0f,
                                        static_cast<float> (getWidth() - pad * 2),
-                                       204.0f);
+                                       220.0f);
 
     const int deckX = static_cast<int> (deckArea.getX()) + 16;
     const int deckW = static_cast<int> (deckArea.getWidth()) - 32;
@@ -752,7 +862,7 @@ void SagCloudAudioProcessorEditor::resized()
     placePrimaryDial (2, driftSlider, driftLabel, driftDrawerBtn);
     placePrimaryDial (3, murkSlider,  murkLabel,  murkDrawerBtn);
 
-    // Row 2: Compact Utility Strip ([ MIX ], [ FBK ], [ OUT ], [ HALF-TIME ])
+    // Row 2: Utility Strip ([ MIX ], [ FBK ] + [+], [ OUT ], [ HALF-TIME ] [ SCRATCH ] + [+])
     const int row2Y = row1Y + bigDial + 46;
     const int smallDial = 48;
 
@@ -767,70 +877,110 @@ void SagCloudAudioProcessorEditor::resized()
     placeUtilityDial (1, feedbackSlider, feedbackLabel);
     placeUtilityDial (2, outputSlider,   outputLabel);
 
-    const int rockerCx = deckX + 3 * colW + colW / 2;
-    halfTimeButton.setBounds (rockerCx - 62, row2Y + 12, 124, 30);
+    const int fbCx = deckX + 1 * colW + colW / 2;
+    feedbackDrawerBtn.setBounds (fbCx - 14, row2Y + smallDial + 15, 28, 15);
 
-    // Expandable Telemetry Drawer Bay (below deckArea)
+    const int col3Cx = deckX + 3 * colW + colW / 2;
+    halfTimeButton.setBounds    (col3Cx - 76, row2Y + 12, 82, 28);
+    scratchButton.setBounds     (col3Cx + 10, row2Y + 12, 68, 28);
+    halfTimeDrawerBtn.setBounds (col3Cx - 14, row2Y + smallDial + 15, 28, 15);
+
+    // Expandable Telemetry Drawer Bay
+    const float drawerH = isTwoRowDrawer() ? 172.0f : 100.0f;
     drawerArea = juce::Rectangle<float> (static_cast<float> (pad),
                                          deckArea.getBottom() + 10.0f,
                                          static_cast<float> (getWidth() - pad * 2),
-                                         96.0f);
+                                         drawerH);
 
-    const int dX = static_cast<int> (drawerArea.getX()) + 14;
-    const int dY = static_cast<int> (drawerArea.getY()) + 22;
-    const int dW = static_cast<int> (drawerArea.getWidth()) - 28;
+    const int dX = static_cast<int> (drawerArea.getX()) + 12;
+    const int dY1 = static_cast<int> (drawerArea.getY()) + 22;
+    const int dY2 = dY1 + 74;
+    const int dW = static_cast<int> (drawerArea.getWidth()) - 24;
     const int dDial = 50;
 
-    auto placeDrawerRow5 = [&] (int idx, juce::Slider& s, juce::Label& l)
+    auto placeRowDial = [&] (int y, int idx, int totalCols, juce::Slider& s, juce::Label& l)
     {
-        const int slotW = dW / 5;
+        const int slotW = dW / totalCols;
         const int cx = dX + idx * slotW + slotW / 2;
-        s.setBounds (cx - dDial / 2, dY, dDial, dDial);
-        l.setBounds (cx - 44, dY + dDial, 88, 14);
+        s.setBounds (cx - dDial / 2, y, dDial, dDial);
+        l.setBounds (cx - 42, y + dDial, 84, 14);
     };
 
-    auto placeDrawerRow4 = [&] (int idx, juce::Slider& s, juce::Label& l)
+    // Drawer 1: SAG (6 dials)
+    placeRowDial (dY1, 0, 6, sagMixSlider,     sagMixLabel);
+    placeRowDial (dY1, 1, 6, inputGainSlider,  inputGainLabel);
+    placeRowDial (dY1, 2, 6, sagAttackSlider,  sagAttackLabel);
+    placeRowDial (dY1, 3, 6, sagReleaseSlider, sagReleaseLabel);
+    placeRowDial (dY1, 4, 6, sagPitchSlider,   sagPitchLabel);
+    placeRowDial (dY1, 5, 6, sagChokeSlider,   sagChokeLabel);
+
+    // Drawer 2: CLOUD (2 rows)
+    placeRowDial (dY1, 0, 5, cloudMixSlider,     cloudMixLabel);
+    placeRowDial (dY1, 1, 5, cloudSizeSlider,    cloudSizeLabel);
+    placeRowDial (dY1, 2, 5, cloudDensitySlider, cloudDensityLabel);
+    placeRowDial (dY1, 3, 5, cloudSpreadSlider,  cloudSpreadLabel);
+    placeRowDial (dY1, 4, 5, cloudScatterSlider, cloudScatterLabel);
+
+    placeRowDial (dY2, 0, 4, cloudSmearSlider, cloudSmearLabel);
+    placeRowDial (dY2, 1, 4, cloudSkipSlider,  cloudSkipLabel);
     {
         const int slotW = dW / 4;
-        const int cx = dX + idx * slotW + slotW / 2;
-        s.setBounds (cx - dDial / 2, dY, dDial, dDial);
-        l.setBounds (cx - 48, dY + dDial, 96, 14);
-    };
-
-    // SAG Drawer (5 dials)
-    placeDrawerRow5 (0, inputGainSlider,  inputGainLabel);
-    placeDrawerRow5 (1, sagAttackSlider,  sagAttackLabel);
-    placeDrawerRow5 (2, sagReleaseSlider, sagReleaseLabel);
-    placeDrawerRow5 (3, sagPitchSlider,   sagPitchLabel);
-    placeDrawerRow5 (4, sagChokeSlider,   sagChokeLabel);
-
-    // CLOUD Drawer (3 dials + Interval ComboBox + FREEZE latch)
-    {
-        const int slotW = dW / 5;
-        placeDrawerRow5 (0, cloudSizeSlider,    cloudSizeLabel);
-        placeDrawerRow5 (1, cloudDensitySlider, cloudDensityLabel);
-        placeDrawerRow5 (2, cloudSpreadSlider,  cloudSpreadLabel);
+        const int c2 = dX + 2 * slotW + slotW / 2;
+        cloudIntervalBox.setBounds   (c2 - 58, dY2 + 12, 116, 24);
+        cloudIntervalLabel.setBounds (c2 - 44, dY2 + dDial, 88, 14);
 
         const int c3 = dX + 3 * slotW + slotW / 2;
-        cloudIntervalBox.setBounds (c3 - 56, dY + 14, 112, 24);
-        cloudIntervalLabel.setBounds (c3 - 44, dY + dDial, 88, 14);
-
-        const int c4 = dX + 4 * slotW + slotW / 2;
-        cloudFreezeButton.setBounds (c4 - 48, dY + 11, 96, 30);
+        cloudFreezeButton.setBounds (c3 - 48, dY2 + 10, 96, 28);
     }
 
-    // DRIFT Drawer (4 dials)
-    placeDrawerRow4 (0, driftWowRateSlider,      driftWowRateLabel);
-    placeDrawerRow4 (1, driftWowDepthSlider,     driftWowDepthLabel);
-    placeDrawerRow4 (2, driftFlutterRateSlider,  driftFlutterRateLabel);
-    placeDrawerRow4 (3, driftFlutterDepthSlider, driftFlutterDepthLabel);
+    // Drawer 3: DRIFT (6 dials)
+    placeRowDial (dY1, 0, 6, driftMixSlider,          driftMixLabel);
+    placeRowDial (dY1, 1, 6, driftWowRateSlider,      driftWowRateLabel);
+    placeRowDial (dY1, 2, 6, driftWowDepthSlider,     driftWowDepthLabel);
+    placeRowDial (dY1, 3, 6, driftFlutterRateSlider,  driftFlutterRateLabel);
+    placeRowDial (dY1, 4, 6, driftFlutterDepthSlider, driftFlutterDepthLabel);
+    placeRowDial (dY1, 5, 6, driftPhaseSlider,        driftPhaseLabel);
 
-    // MURK Drawer (5 dials)
-    placeDrawerRow5 (0, murkCutoffSlider,   murkCutoffLabel);
-    placeDrawerRow5 (1, murkResSlider,      murkResLabel);
-    placeDrawerRow5 (2, murkDriveSlider,    murkDriveLabel);
-    placeDrawerRow5 (3, murkGritSlider,     murkGritLabel);
-    placeDrawerRow5 (4, murkLrOffsetSlider, murkLrOffsetLabel);
+    // Drawer 4: MURK (6 dials)
+    placeRowDial (dY1, 0, 6, murkMixSlider,      murkMixLabel);
+    placeRowDial (dY1, 1, 6, murkCutoffSlider,   murkCutoffLabel);
+    placeRowDial (dY1, 2, 6, murkResSlider,      murkResLabel);
+    placeRowDial (dY1, 3, 6, murkDriveSlider,    murkDriveLabel);
+    placeRowDial (dY1, 4, 6, murkGritSlider,     murkGritLabel);
+    placeRowDial (dY1, 5, 6, murkLrOffsetSlider, murkLrOffsetLabel);
+
+    // Drawer 5: FEEDBACK (5 dials)
+    placeRowDial (dY1, 0, 5, fbMixSlider,    fbMixLabel);
+    placeRowDial (dY1, 1, 5, fbDelaySlider,  fbDelayLabel);
+    placeRowDial (dY1, 2, 5, fbAmountSlider, fbAmountLabel);
+    placeRowDial (dY1, 3, 5, fbHpfSlider,    fbHpfLabel);
+    placeRowDial (dY1, 4, 5, fbLpfSlider,    fbLpfLabel);
+
+    // Drawer 6: HALF-TIME (Row 1) & VINYL SCRATCH (Row 2)
+    placeRowDial (dY1, 0, 5, halfTimeMixSlider,    halfTimeMixLabel);
+    {
+        const int slotW = dW / 5;
+        const int c1 = dX + 1 * slotW + slotW / 2;
+        halfTimeRatioBox.setBounds   (c1 - 46, dY1 + 12, 92, 24);
+        halfTimeRatioLabel.setBounds (c1 - 40, dY1 + dDial, 80, 14);
+    }
+    placeRowDial (dY1, 2, 5, halfTimeWindowSlider, halfTimeWindowLabel);
+    placeRowDial (dY1, 3, 5, glideTimeSlider,      glideTimeLabel);
+    {
+        const int slotW = dW / 5;
+        const int c4 = dX + 4 * slotW + slotW / 2;
+        halfTimeReverseButton.setBounds (c4 - 46, dY1 + 10, 92, 28);
+    }
+
+    placeRowDial (dY2, 0, 4, scratchMixSlider, scratchMixLabel);
+    {
+        const int slotW = dW / 4;
+        const int c1 = dX + 1 * slotW + slotW / 2;
+        scratchPatternBox.setBounds   (c1 - 58, dY2 + 12, 116, 24);
+        scratchPatternLabel.setBounds (c1 - 44, dY2 + dDial, 88, 14);
+    }
+    placeRowDial (dY2, 2, 4, scratchRateSlider,  scratchRateLabel);
+    placeRowDial (dY2, 3, 4, scratchDepthSlider, scratchDepthLabel);
 }
 
 void SagCloudAudioProcessorEditor::drawCornerBrackets (juce::Graphics& g,
@@ -857,7 +1007,6 @@ void SagCloudAudioProcessorEditor::drawRadarScope (juce::Graphics& g, juce::Rect
     const float outerR = area.getWidth() * 0.5f;
     const float glassR = outerR - 14.0f;
 
-    // 4 subtle bolted corner notches on the outer square bezel mount
     const float boltOff = outerR - 6.0f;
     const std::array<juce::Point<float>, 4> bolts {{
         { centre.x - boltOff, centre.y - boltOff },
@@ -874,14 +1023,12 @@ void SagCloudAudioProcessorEditor::drawRadarScope (juce::Graphics& g, juce::Rect
         g.drawLine (b.x - 1.8f, b.y - 1.8f, b.x + 1.8f, b.y + 1.8f, 0.8f);
     }
 
-    // Thick matte #16161D circular bezel with 1px #54546D outer and inner rings
     g.setColour (kanagawa::kSumiInk0);
     g.fillEllipse (area);
     g.setColour (kanagawa::kSumiInk4);
     g.drawEllipse (area.reduced (0.5f), 1.0f);
     g.drawEllipse (centre.x - glassR, centre.y - glassR, glassR * 2.0f, glassR * 2.0f, 1.0f);
 
-    // Degree bearing labels around the rim (000°, 090°, 180°, 270°)
     g.setFont (consoleLnf.makeMonoFont (8.5f));
     g.setColour (kanagawa::kFujiGray);
     g.drawText ("000", static_cast<int> (centre.x - 14), static_cast<int> (area.getY() + 2), 28, 10, juce::Justification::centred);
@@ -889,7 +1036,6 @@ void SagCloudAudioProcessorEditor::drawRadarScope (juce::Graphics& g, juce::Rect
     g.drawText ("270", static_cast<int> (area.getX() - 26), static_cast<int> (centre.y - 5), 24, 10, juce::Justification::centredRight);
     g.drawText ("090", static_cast<int> (area.getRight() + 2), static_cast<int> (centre.y - 5), 24, 10, juce::Justification::centredLeft);
 
-    // Clip to inner circular radar tube glass
     juce::Path clipCircle;
     clipCircle.addEllipse (centre.x - glassR + 0.5f, centre.y - glassR + 0.5f,
                            (glassR - 0.5f) * 2.0f, (glassR - 0.5f) * 2.0f);
@@ -897,11 +1043,10 @@ void SagCloudAudioProcessorEditor::drawRadarScope (juce::Graphics& g, juce::Rect
     g.saveState();
     g.reduceClipRegion (clipCircle);
 
-    // Matte scope glass background
     g.setColour (kanagawa::kSumiInk0);
     g.fillRect (area);
 
-    // Concentric matte polar range rings (25%, 50%, 75%, 100%) & crosshairs at 0.35 alpha
+    // Concentric matte polar rings & crosshairs
     g.setColour (kanagawa::kSumiInk4.withAlpha (0.35f));
     for (int ring = 1; ring <= 3; ++ring)
     {
@@ -911,15 +1056,16 @@ void SagCloudAudioProcessorEditor::drawRadarScope (juce::Graphics& g, juce::Rect
     g.drawLine (centre.x - glassR, centre.y, centre.x + glassR, centre.y, 1.0f);
     g.drawLine (centre.x, centre.y - glassR, centre.x, centre.y + glassR, 1.0f);
 
-    // Rotating radar sweep trailing wedge (soft matte fading slices, zero neon glow)
+    // Rotating radar sweep trailing wedge
     constexpr int kWedgeSlices = 14;
-    constexpr float kTrailSpan = 0.72f; // ~41 degrees trailing wedge
+    constexpr float kTrailSpan = 0.72f;
+    const float trailDir = (scratchActiveVisual && scratchVelocityVisual < 0.0f) ? -1.0f : 1.0f;
     for (int s = 0; s < kWedgeSlices; ++s)
     {
         const float t0 = static_cast<float> (s) / static_cast<float> (kWedgeSlices);
         const float t1 = static_cast<float> (s + 1) / static_cast<float> (kWedgeSlices);
-        const float a0 = sweepAngle - t0 * kTrailSpan;
-        const float a1 = sweepAngle - t1 * kTrailSpan;
+        const float a0 = sweepAngle - trailDir * t0 * kTrailSpan;
+        const float a1 = sweepAngle - trailDir * t1 * kTrailSpan;
 
         juce::Path slice;
         slice.startNewSubPath (centre);
@@ -928,19 +1074,33 @@ void SagCloudAudioProcessorEditor::drawRadarScope (juce::Graphics& g, juce::Rect
         slice.closeSubPath();
 
         const float alpha = 0.14f * (1.0f - t0) * (1.0f - t0);
-        g.setColour (kanagawa::kSpringGreen.withAlpha (alpha));
+        g.setColour ((scratchActiveVisual ? kanagawa::kCarpYellow : kanagawa::kSpringGreen).withAlpha (alpha));
         g.fillPath (slice);
     }
 
-    // Main matte #98BB6C sweep arm line
-    g.setColour (kanagawa::kSpringGreen.withAlpha (0.85f));
+    // Main matte sweep arm
+    g.setColour ((scratchActiveVisual ? kanagawa::kCarpYellow : kanagawa::kSpringGreen).withAlpha (0.88f));
     g.drawLine (centre.x, centre.y,
                 centre.x + std::sin (sweepAngle) * glassR,
                 centre.y - std::cos (sweepAngle) * glassR,
                 1.3f);
 
-    // Cloud granular taps rendered as tiny matte #98BB6C radar blips along the rings
+    // Quick matte #E6C384 blip flash during Vinyl Scratch scrub
+    if (scratchFlashAlpha > 0.05f)
+    {
+        const float flashR = glassR * 0.62f;
+        const float fx = centre.x + std::sin (sweepAngle) * flashR;
+        const float fy = centre.y - std::cos (sweepAngle) * flashR;
+        g.setColour (kanagawa::kCarpYellow.withAlpha (scratchFlashAlpha * 0.90f));
+        g.fillEllipse (fx - 3.5f, fy - 3.5f, 7.0f, 7.0f);
+    }
+
+    // Cloud granular taps as matte #98BB6C radar blips (erratic drift scales with Scatter & Skip)
     const float cloudMix = static_cast<float> (cloudSlider.getValue());
+    const float scatterVal = static_cast<float> (cloudScatterSlider.getValue());
+    const float skipVal    = static_cast<float> (cloudSkipSlider.getValue());
+    const float erraticAmt = std::clamp (scatterVal * 0.6f + skipVal * 0.7f, 0.0f, 1.0f);
+
     if (cloudMix > 0.01f)
     {
         constexpr float kTwoPi = juce::MathConstants<float>::twoPi;
@@ -951,8 +1111,12 @@ void SagCloudAudioProcessorEditor::drawRadarScope (juce::Graphics& g, juce::Rect
             if (baseAlpha <= 0.02f)
                 continue;
 
-            const float blipAngle = std::fmod (static_cast<float> (i) * 1.0471975f + grainPos[i] * 0.9f, kTwoPi);
-            const float ringR = glassR * (0.24f + 0.62f * grainPos[i]);
+            const float fi = static_cast<float> (i);
+            const float angleJitter = erraticAmt * 0.24f * std::sin (jitterPhase * (1.3f + fi * 0.37f) + fi * 2.1f);
+            const float radialJitter = erraticAmt * 0.14f * std::cos (jitterPhase * (1.7f + fi * 0.29f) + fi * 1.4f);
+
+            const float blipAngle = std::fmod (fi * 1.0471975f + grainPos[i] * 0.9f + angleJitter + kTwoPi, kTwoPi);
+            const float ringR = glassR * std::clamp (0.24f + 0.62f * grainPos[i] + radialJitter, 0.16f, 0.90f);
             const float bx = centre.x + std::sin (blipAngle) * ringR;
             const float by = centre.y - std::cos (blipAngle) * ringR;
 
@@ -962,7 +1126,7 @@ void SagCloudAudioProcessorEditor::drawRadarScope (juce::Graphics& g, juce::Rect
         }
     }
 
-    // Live stereo-summed horizontal waveform trace across center crosshair in matte #7E9CD8
+    // Live stereo-summed horizontal waveform trace in matte #7E9CD8
     const float driftVal = static_cast<float> (driftSlider.getValue());
     const float sagPullY = smoothedSagVisual * 16.0f;
     const float driftY   = smoothedDriftY * driftVal * 8.0f;
@@ -1001,7 +1165,6 @@ void SagCloudAudioProcessorEditor::drawRadarScope (juce::Graphics& g, juce::Rect
         g.strokePath (sagArc, juce::PathStrokeType (2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
     }
 
-    // Center crosshair pivot dot
     g.setColour (kanagawa::kSumiInk4);
     g.fillEllipse (centre.x - 2.0f, centre.y - 2.0f, 4.0f, 4.0f);
 
@@ -1014,7 +1177,6 @@ void SagCloudAudioProcessorEditor::drawSideTelemetry (juce::Graphics& g) const
     font.setExtraKerningFactor (0.10f);
     g.setFont (font);
 
-    // Left console telemetry block
     const int leftX = 24;
     const int topY  = 64;
     auto drawReadout = [&] (int x, int y, const juce::String& key, const juce::String& val, juce::Colour valCol)
@@ -1025,21 +1187,25 @@ void SagCloudAudioProcessorEditor::drawSideTelemetry (juce::Graphics& g) const
         g.drawText (val, x + 78, y, 108, 15, juce::Justification::centredRight);
     };
 
-    const bool halfOn   = halfTimeButton.getToggleState();
     const bool freezeOn = cloudFreezeButton.getToggleState();
-
     const double inGainDb = inputGainSlider.getValue();
     const juce::String inTrimStr = (inGainDb >= 0.0 ? "+" : "") + juce::String (inGainDb, 1) + "dB";
     const double cutHz = murkCutoffSlider.getValue();
     const juce::String cutoffStr = cutHz >= 1000.0 ? (juce::String (cutHz / 1000.0, 1) + "k") : (juce::String (juce::roundToInt (cutHz)) + "Hz");
 
-    drawReadout (leftX, topY,      "SWEEP",    halfOn ? "0.5X HALF" : "1.0X NORM", halfOn ? kanagawa::kCarpYellow : kanagawa::kFujiWhite);
+    const juce::String speedStr = scratchActiveVisual
+        ? "SCRUBBING"
+        : (juce::String (currentGlideRatio, 2) + "X MOTOR");
+    const juce::Colour speedCol = scratchActiveVisual
+        ? kanagawa::kCarpYellow
+        : (currentGlideRatio < 0.98f ? kanagawa::kCarpYellow : kanagawa::kFujiWhite);
+
+    drawReadout (leftX, topY,      "SWEEP",    speedStr, speedCol);
     drawReadout (leftX, topY + 20, "SAG LOAD", juce::String (juce::roundToInt (smoothedSagVisual * 100.0f)) + "%",
                  smoothedSagVisual > 0.05f ? kanagawa::kSpringGreen : kanagawa::kFujiGray);
     drawReadout (leftX, topY + 40, "IN TRIM",  inTrimStr, kanagawa::kFujiWhite);
     drawReadout (leftX, topY + 60, "CEILING",  "-0.5 dBFS", kanagawa::kFujiGray);
 
-    // Right console telemetry block
     const int rightX = getWidth() - 24 - 186;
     drawReadout (rightX, topY,      "BUFFER",   freezeOn ? "FROZEN 1.0S" : "LIVE 1.0S", freezeOn ? kanagawa::kCarpYellow : kanagawa::kFujiWhite);
     drawReadout (rightX, topY + 20, "INTERVAL", cloudIntervalBox.getText(), kanagawa::kOniViolet);
@@ -1052,7 +1218,6 @@ void SagCloudAudioProcessorEditor::drawDrawerBay (juce::Graphics& g) const
     if (activeDrawer == ActiveDrawer::None)
         return;
 
-    // Flat recessed #16161D telemetry bay framed by 1px #54546D border + corner brackets
     g.setColour (kanagawa::kSumiInk0);
     g.fillRect (drawerArea);
     g.setColour (kanagawa::kSumiInk4.withAlpha (0.75f));
@@ -1062,11 +1227,13 @@ void SagCloudAudioProcessorEditor::drawDrawerBay (juce::Graphics& g) const
     juce::String title;
     switch (activeDrawer)
     {
-        case ActiveDrawer::Sag:   title = "SAG // TELEMETRY BAY";   break;
-        case ActiveDrawer::Cloud: title = "CLOUD // TELEMETRY BAY"; break;
-        case ActiveDrawer::Drift: title = "DRIFT // TELEMETRY BAY"; break;
-        case ActiveDrawer::Murk:  title = "MURK // TELEMETRY BAY";  break;
-        case ActiveDrawer::None:  break;
+        case ActiveDrawer::Sag:      title = "SAG // TELEMETRY BAY";                break;
+        case ActiveDrawer::Cloud:    title = "CLOUD // GRANULAR & ABSTRACT BAY";    break;
+        case ActiveDrawer::Drift:    title = "DRIFT // WOW, FLUTTER & PHASE BAY";   break;
+        case ActiveDrawer::Murk:     title = "MURK // TAPE & FILTER BAY";           break;
+        case ActiveDrawer::Feedback: title = "FEEDBACK // LOOP DELAY & HAZE BAY";   break;
+        case ActiveDrawer::HalfTime: title = "HALF-TIME // VARISPEED & SCRATCH BAY";break;
+        case ActiveDrawer::None:     break;
     }
 
     auto font = consoleLnf.makeMonoFont (9.5f, true);
@@ -1076,7 +1243,15 @@ void SagCloudAudioProcessorEditor::drawDrawerBay (juce::Graphics& g) const
     g.drawText (title,
                 static_cast<int> (drawerArea.getX()) + 10,
                 static_cast<int> (drawerArea.getY()) + 4,
-                260, 14, juce::Justification::centredLeft);
+                340, 14, juce::Justification::centredLeft);
+
+    // Subtle divider between Row 1 and Row 2 inside 2-row drawers
+    if (isTwoRowDrawer())
+    {
+        const float midY = drawerArea.getY() + 92.0f;
+        g.setColour (kanagawa::kSumiInk4.withAlpha (0.40f));
+        g.drawLine (drawerArea.getX() + 12.0f, midY, drawerArea.getRight() - 12.0f, midY, 1.0f);
+    }
 }
 
 void SagCloudAudioProcessorEditor::drawHoverTooltip (juce::Graphics& g) const
@@ -1111,20 +1286,16 @@ void SagCloudAudioProcessorEditor::drawHoverTooltip (juce::Graphics& g) const
 
 void SagCloudAudioProcessorEditor::paint (juce::Graphics& g)
 {
-    // Kanagawa sumiInk1 matte chassis
     g.fillAll (kanagawa::kSumiInk1);
 
-    // 1px outer structural frame
     g.setColour (kanagawa::kSumiInk4);
     g.drawRect (getLocalBounds().toFloat().reduced (0.5f), 1.0f);
 
-    // Header bar background (#16161D) & hairline divider
     g.setColour (kanagawa::kSumiInk0);
     g.fillRect (1, 1, getWidth() - 2, 37);
     g.setColour (kanagawa::kSumiInk4);
     g.drawLine (0.0f, 38.0f, static_cast<float> (getWidth()), 38.0f, 1.0f);
 
-    // Header Left: Matte springGreen LED dot + SAG // CLOUD title
     g.setColour (kanagawa::kSpringGreen);
     g.fillEllipse (16.0f, 16.5f, 5.0f, 5.0f);
 
@@ -1134,13 +1305,9 @@ void SagCloudAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (kanagawa::kFujiWhite);
     g.drawText ("SAG // CLOUD", 28, 0, 200, 38, juce::Justification::centredLeft);
 
-    // Side telemetry readouts flanking the round radar scope
     drawSideTelemetry (g);
-
-    // Top Center: 180 x 180 Round Retro Radar Console Scope
     drawRadarScope (g, radarArea);
 
-    // Control Deck frame + Row 1 / Row 2 hairline divider
     g.setColour (kanagawa::kSumiInk4.withAlpha (0.55f));
     g.drawRect (deckArea, 1.0f);
     drawCornerBrackets (g, deckArea, 9.0f, kanagawa::kSumiInk4);
@@ -1149,7 +1316,6 @@ void SagCloudAudioProcessorEditor::paint (juce::Graphics& g)
     g.setColour (kanagawa::kSumiInk4.withAlpha (0.45f));
     g.drawLine (deckArea.getX() + 14.0f, rowDividerY, deckArea.getRight() - 14.0f, rowDividerY, 1.0f);
 
-    // Expandable Per-Effect Telemetry Bay (when active)
     drawDrawerBay (g);
 }
 

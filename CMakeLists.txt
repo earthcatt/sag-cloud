@@ -72,6 +72,7 @@ target_sources(SagCloud
         Source/DSP/CloudGranular.h
         Source/DSP/DriftModulator.h
         Source/DSP/MurkProcessor.h
+        Source/DSP/FeedbackDelay.h
 )
 
 target_include_directories(SagCloud

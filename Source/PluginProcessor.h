@@ -5,6 +5,7 @@
 
 #include "DSP/CloudGranular.h"
 #include "DSP/DriftModulator.h"
+#include "DSP/FeedbackDelay.h"
 #include "DSP/LockFreeScopeBuffer.h"
 #include "DSP/MurkProcessor.h"
 #include "DSP/SagEngine.h"
@@ -25,7 +26,7 @@ struct SagCloudPreset
     float mix;
     float feedback;
     float outputDb;
-    bool halfTime;
+    bool  halfTime;
 
     // SAG drawer
     float inputGainDb;
@@ -33,6 +34,7 @@ struct SagCloudPreset
     float sagReleaseMs;
     float sagPitchCents;
     float sagChoke;
+    float sagMix;
 
     // CLOUD drawer
     float cloudSizeMs;
@@ -40,12 +42,18 @@ struct SagCloudPreset
     int   cloudInterval; // 0=Unison, 1=Octaves ±12, 2=Fifth +7, 3=Oct + Fifth
     float cloudSpread;
     bool  cloudFreeze;
+    float cloudScatter;
+    float cloudSmear;
+    float cloudSkip;
+    float cloudMix;
 
     // DRIFT drawer
     float wowRateHz;
     float wowDepth;
     float flutterRateHz;
     float flutterDepth;
+    float driftPhaseDeg;
+    float driftMix;
 
     // MURK drawer
     float murkCutoffHz;
@@ -53,6 +61,24 @@ struct SagCloudPreset
     float murkDrive;
     float murkGrit;
     float murkLrOffset;
+    float murkMix;
+
+    // HALF-TIME & SCRATCH drawer
+    int   halfTimeRatio; // 0=0.5x, 1=0.75x, 2=0.25x
+    float halfTimeWindowMs;
+    bool  halfTimeReverse;
+    float glideTimeMs;
+    float halfTimeMix;
+    int   scratchPattern; // 0=Rewind Dip, 1=Baby Scratch, 2=Drag Stop
+    float scratchRate;
+    float scratchDepthMs;
+    float scratchMix;
+
+    // FEEDBACK drawer
+    float fbDelayMs;
+    float fbHpfHz;
+    float fbLpfHz;
+    float fbMix;
 };
 
 class SagCloudAudioProcessor final : public juce::AudioProcessor
@@ -119,6 +145,7 @@ private:
     std::atomic<float>* sagReleaseParam = nullptr;
     std::atomic<float>* sagPitchParam = nullptr;
     std::atomic<float>* sagChokeParam = nullptr;
+    std::atomic<float>* sagMixParam = nullptr;
 
     // CLOUD drawer raw parameter pointers
     std::atomic<float>* cloudSizeParam = nullptr;
@@ -126,12 +153,18 @@ private:
     std::atomic<float>* cloudIntervalParam = nullptr;
     std::atomic<float>* cloudSpreadParam = nullptr;
     std::atomic<float>* cloudFreezeParam = nullptr;
+    std::atomic<float>* cloudScatterParam = nullptr;
+    std::atomic<float>* cloudSmearParam = nullptr;
+    std::atomic<float>* cloudSkipParam = nullptr;
+    std::atomic<float>* cloudMixParam = nullptr;
 
     // DRIFT drawer raw parameter pointers
     std::atomic<float>* driftWowRateParam = nullptr;
     std::atomic<float>* driftWowDepthParam = nullptr;
     std::atomic<float>* driftFlutterRateParam = nullptr;
     std::atomic<float>* driftFlutterDepthParam = nullptr;
+    std::atomic<float>* driftPhaseParam = nullptr;
+    std::atomic<float>* driftMixParam = nullptr;
 
     // MURK drawer raw parameter pointers
     std::atomic<float>* murkCutoffParam = nullptr;
@@ -139,43 +172,49 @@ private:
     std::atomic<float>* murkDriveParam = nullptr;
     std::atomic<float>* murkGritParam = nullptr;
     std::atomic<float>* murkLrOffsetParam = nullptr;
+    std::atomic<float>* murkMixParam = nullptr;
+
+    // HALF-TIME & SCRATCH raw parameter pointers
+    std::atomic<float>* halfTimeRatioParam = nullptr;
+    std::atomic<float>* halfTimeWindowParam = nullptr;
+    std::atomic<float>* halfTimeReverseParam = nullptr;
+    std::atomic<float>* glideTimeParam = nullptr;
+    std::atomic<float>* halfTimeMixParam = nullptr;
+
+    std::atomic<float>* scratchTriggerParam = nullptr;
+    std::atomic<float>* scratchPositionParam = nullptr;
+    std::atomic<float>* scratchPatternParam = nullptr;
+    std::atomic<float>* scratchRateParam = nullptr;
+    std::atomic<float>* scratchDepthParam = nullptr;
+    std::atomic<float>* scratchMixParam = nullptr;
+
+    // FEEDBACK drawer raw parameter pointers
+    std::atomic<float>* fbDelayParam = nullptr;
+    std::atomic<float>* fbHpfParam = nullptr;
+    std::atomic<float>* fbLpfParam = nullptr;
+    std::atomic<float>* fbMixParam = nullptr;
 
     // Zipper-free parameter smoothers
     juce::SmoothedValue<float> inputGainSmooth;
-    juce::SmoothedValue<float> sagSmooth;
-    juce::SmoothedValue<float> sagPitchSmooth;
-    juce::SmoothedValue<float> sagChokeSmooth;
-    juce::SmoothedValue<float> cloudSmooth;
-    juce::SmoothedValue<float> cloudSizeSmooth;
-    juce::SmoothedValue<float> cloudSpreadSmooth;
-    juce::SmoothedValue<float> driftSmooth;
-    juce::SmoothedValue<float> wowRateSmooth;
-    juce::SmoothedValue<float> wowDepthSmooth;
-    juce::SmoothedValue<float> flutterRateSmooth;
-    juce::SmoothedValue<float> flutterDepthSmooth;
-    juce::SmoothedValue<float> murkSmooth;
-    juce::SmoothedValue<float> murkCutoffSmooth;
-    juce::SmoothedValue<float> murkResSmooth;
-    juce::SmoothedValue<float> murkDriveSmooth;
-    juce::SmoothedValue<float> murkGritSmooth;
-    juce::SmoothedValue<float> murkLrOffsetSmooth;
-    juce::SmoothedValue<float> mixSmooth;
-    juce::SmoothedValue<float> feedbackSmooth;
-    juce::SmoothedValue<float> outputGainSmooth;
+    juce::SmoothedValue<float> sagSmooth, sagPitchSmooth, sagChokeSmooth, sagMixSmooth;
+    juce::SmoothedValue<float> cloudSmooth, cloudSizeSmooth, cloudSpreadSmooth;
+    juce::SmoothedValue<float> cloudScatterSmooth, cloudSmearSmooth, cloudSkipSmooth, cloudMixSmooth;
+    juce::SmoothedValue<float> driftSmooth, wowRateSmooth, wowDepthSmooth, flutterRateSmooth, flutterDepthSmooth;
+    juce::SmoothedValue<float> driftPhaseSmooth, driftMixSmooth;
+    juce::SmoothedValue<float> murkSmooth, murkCutoffSmooth, murkResSmooth, murkDriveSmooth, murkGritSmooth;
+    juce::SmoothedValue<float> murkLrOffsetSmooth, murkMixSmooth;
+    juce::SmoothedValue<float> halfTimeWindowSmooth, glideTimeSmooth, halfTimeMixSmooth;
+    juce::SmoothedValue<float> scratchPosSmooth, scratchRateSmooth, scratchDepthSmooth, scratchMixSmooth;
+    juce::SmoothedValue<float> fbDelaySmooth, fbHpfSmooth, fbLpfSmooth, fbMixSmooth;
+    juce::SmoothedValue<float> mixSmooth, feedbackSmooth, outputGainSmooth;
 
-    // DSP Signal Chain (in exact processing order)
+    // DSP Signal Chain
     sagcloud::SagEngine sagEngine;
     sagcloud::VarispeedBuffer varispeedBuffer;
+    sagcloud::FeedbackDelay feedbackDelay;
     sagcloud::CloudGranular cloudGranular;
     sagcloud::DriftModulator driftModulator;
     sagcloud::MurkProcessor murkProcessor;
-
-    // Feedback resampling state & gentle high-pass DC guard
-    float fbStateL = 0.0f;
-    float fbStateR = 0.0f;
-    float fbHpInL = 0.0f, fbHpOutL = 0.0f;
-    float fbHpInR = 0.0f, fbHpOutR = 0.0f;
-    float fbHpCoeff = 0.995f;
 
     // Lock-free UI communication
     sagcloud::LockFreeScopeBuffer scopeBuffer;

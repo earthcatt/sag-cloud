@@ -75,8 +75,8 @@ public:
                             const juce::Drawable* icon,
                             const juce::Colour* textColourToUse) override;
 
-    juce::Font getComboBoxFont (juce::ComboBox&) override { return makeMonoFont (11.0f); }
-    juce::Font getPopupMenuFont() override { return makeMonoFont (11.0f); }
+    juce::Font getComboBoxFont (juce::ComboBox&) override { return makeMonoFont (10.5f); }
+    juce::Font getPopupMenuFont() override { return makeMonoFont (10.5f); }
 
 private:
     juce::String monoTypefaceName;
@@ -100,7 +100,9 @@ private:
         Sag,
         Cloud,
         Drift,
-        Murk
+        Murk,
+        Feedback,
+        HalfTime
     };
 
     void timerCallback() override;
@@ -114,6 +116,7 @@ private:
     void setupDrawerButton (juce::TextButton& btn, ActiveDrawer target, const juce::String& tooltipText);
     void toggleDrawer (ActiveDrawer target);
     void updateDrawerVisibility();
+    bool isTwoRowDrawer() const noexcept { return activeDrawer == ActiveDrawer::Cloud || activeDrawer == ActiveDrawer::HalfTime; }
 
     void cyclePreset (int delta);
     void saveUserPreset();
@@ -140,33 +143,52 @@ private:
     // Row 1: Primary Machined Dials + Drawer Toggles
     juce::Slider sagSlider, cloudSlider, driftSlider, murkSlider;
     juce::Label  sagLabel,  cloudLabel,  driftLabel,  murkLabel;
-    juce::TextButton sagDrawerBtn   { "+" };
-    juce::TextButton cloudDrawerBtn { "+" };
-    juce::TextButton driftDrawerBtn { "+" };
-    juce::TextButton murkDrawerBtn  { "+" };
+    juce::TextButton sagDrawerBtn      { "+" };
+    juce::TextButton cloudDrawerBtn    { "+" };
+    juce::TextButton driftDrawerBtn    { "+" };
+    juce::TextButton murkDrawerBtn     { "+" };
 
-    // Row 2: Utility Strip
+    // Row 2: Utility Strip + Feedback / Half-Time Drawer Toggles + Scratch Trigger
     juce::Slider mixSlider, feedbackSlider, outputSlider;
     juce::Label  mixLabel,  feedbackLabel,  outputLabel;
-    juce::ToggleButton halfTimeButton { "HALF-TIME" };
+    juce::TextButton feedbackDrawerBtn { "+" };
+    juce::TextButton halfTimeDrawerBtn { "+" };
+    juce::ToggleButton halfTimeButton  { "HALF-TIME" };
+    juce::ToggleButton scratchButton   { "SCRATCH" };
 
-    // Drawer: SAG Controls
-    juce::Slider inputGainSlider, sagAttackSlider, sagReleaseSlider, sagPitchSlider, sagChokeSlider;
-    juce::Label  inputGainLabel,  sagAttackLabel,  sagReleaseLabel,  sagPitchLabel,  sagChokeLabel;
+    // Drawer 1: SAG Controls (6 dials)
+    juce::Slider sagMixSlider, inputGainSlider, sagAttackSlider, sagReleaseSlider, sagPitchSlider, sagChokeSlider;
+    juce::Label  sagMixLabel,  inputGainLabel,  sagAttackLabel,  sagReleaseLabel,  sagPitchLabel,  sagChokeLabel;
 
-    // Drawer: CLOUD Controls
-    juce::Slider cloudSizeSlider, cloudDensitySlider, cloudSpreadSlider;
-    juce::Label  cloudSizeLabel,  cloudDensityLabel,  cloudSpreadLabel, cloudIntervalLabel;
+    // Drawer 2: CLOUD Controls (2 rows: Mix/Size/Density/Spread/Scatter + Smear/Skip/Interval/Freeze)
+    juce::Slider cloudMixSlider, cloudSizeSlider, cloudDensitySlider, cloudSpreadSlider;
+    juce::Slider cloudScatterSlider, cloudSmearSlider, cloudSkipSlider;
+    juce::Label  cloudMixLabel,  cloudSizeLabel,  cloudDensityLabel,  cloudSpreadLabel;
+    juce::Label  cloudScatterLabel, cloudSmearLabel, cloudSkipLabel, cloudIntervalLabel;
     juce::ComboBox cloudIntervalBox;
     juce::ToggleButton cloudFreezeButton { "FREEZE" };
 
-    // Drawer: DRIFT Controls
-    juce::Slider driftWowRateSlider, driftWowDepthSlider, driftFlutterRateSlider, driftFlutterDepthSlider;
-    juce::Label  driftWowRateLabel,  driftWowDepthLabel,  driftFlutterRateLabel,  driftFlutterDepthLabel;
+    // Drawer 3: DRIFT Controls (6 dials)
+    juce::Slider driftMixSlider, driftWowRateSlider, driftWowDepthSlider, driftFlutterRateSlider, driftFlutterDepthSlider, driftPhaseSlider;
+    juce::Label  driftMixLabel,  driftWowRateLabel,  driftWowDepthLabel,  driftFlutterRateLabel,  driftFlutterDepthLabel,  driftPhaseLabel;
 
-    // Drawer: MURK Controls
-    juce::Slider murkCutoffSlider, murkResSlider, murkDriveSlider, murkGritSlider, murkLrOffsetSlider;
-    juce::Label  murkCutoffLabel,  murkResLabel,  murkDriveLabel,  murkGritLabel,  murkLrOffsetLabel;
+    // Drawer 4: MURK Controls (6 dials)
+    juce::Slider murkMixSlider, murkCutoffSlider, murkResSlider, murkDriveSlider, murkGritSlider, murkLrOffsetSlider;
+    juce::Label  murkMixLabel,  murkCutoffLabel,  murkResLabel,  murkDriveLabel,  murkGritLabel,  murkLrOffsetLabel;
+
+    // Drawer 5: FEEDBACK Controls (5 dials)
+    juce::Slider fbMixSlider, fbDelaySlider, fbAmountSlider, fbHpfSlider, fbLpfSlider;
+    juce::Label  fbMixLabel,  fbDelayLabel,  fbAmountLabel,  fbHpfLabel,  fbLpfLabel;
+
+    // Drawer 6: HALF-TIME & VINYL SCRATCH Controls (2 rows)
+    juce::Slider halfTimeMixSlider, halfTimeWindowSlider, glideTimeSlider;
+    juce::Label  halfTimeMixLabel,  halfTimeRatioLabel,   halfTimeWindowLabel, glideTimeLabel;
+    juce::ComboBox halfTimeRatioBox;
+    juce::ToggleButton halfTimeReverseButton { "REVERSE" };
+
+    juce::Slider scratchMixSlider, scratchRateSlider, scratchDepthSlider;
+    juce::Label  scratchMixLabel,  scratchPatternLabel, scratchRateLabel, scratchDepthLabel;
+    juce::ComboBox scratchPatternBox;
 
     // APVTS Attachments
     using SliderAttach = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -175,19 +197,27 @@ private:
 
     std::unique_ptr<SliderAttach> sagAttach, cloudAttach, driftAttach, murkAttach;
     std::unique_ptr<SliderAttach> mixAttach, feedbackAttach, outputAttach;
-    std::unique_ptr<ButtonAttach> halfTimeAttach;
+    std::unique_ptr<ButtonAttach> halfTimeAttach, scratchTriggerAttach;
 
-    std::unique_ptr<SliderAttach> inputGainAttach, sagAttackAttach, sagReleaseAttach, sagPitchAttach, sagChokeAttach;
-    std::unique_ptr<SliderAttach> cloudSizeAttach, cloudDensityAttach, cloudSpreadAttach;
+    std::unique_ptr<SliderAttach> sagMixAttach, inputGainAttach, sagAttackAttach, sagReleaseAttach, sagPitchAttach, sagChokeAttach;
+    std::unique_ptr<SliderAttach> cloudMixAttach, cloudSizeAttach, cloudDensityAttach, cloudSpreadAttach;
+    std::unique_ptr<SliderAttach> cloudScatterAttach, cloudSmearAttach, cloudSkipAttach;
     std::unique_ptr<ComboAttach>  cloudIntervalAttach;
     std::unique_ptr<ButtonAttach> cloudFreezeAttach;
-    std::unique_ptr<SliderAttach> driftWowRateAttach, driftWowDepthAttach, driftFlutterRateAttach, driftFlutterDepthAttach;
-    std::unique_ptr<SliderAttach> murkCutoffAttach, murkResAttach, murkDriveAttach, murkGritAttach, murkLrOffsetAttach;
+    std::unique_ptr<SliderAttach> driftMixAttach, driftWowRateAttach, driftWowDepthAttach, driftFlutterRateAttach, driftFlutterDepthAttach, driftPhaseAttach;
+    std::unique_ptr<SliderAttach> murkMixAttach, murkCutoffAttach, murkResAttach, murkDriveAttach, murkGritAttach, murkLrOffsetAttach;
+    std::unique_ptr<SliderAttach> fbMixAttach, fbDelayAttach, fbAmountAttach, fbHpfAttach, fbLpfAttach;
+    std::unique_ptr<SliderAttach> halfTimeMixAttach, halfTimeWindowAttach, glideTimeAttach;
+    std::unique_ptr<ComboAttach>  halfTimeRatioAttach;
+    std::unique_ptr<ButtonAttach> halfTimeReverseAttach;
+    std::unique_ptr<SliderAttach> scratchMixAttach, scratchRateAttach, scratchDepthAttach;
+    std::unique_ptr<ComboAttach>  scratchPatternAttach;
 
     // Layout geometry
-    static constexpr int kWidth           = 720;
-    static constexpr int kCollapsedHeight = 456;
-    static constexpr int kExpandedHeight  = 564;
+    static constexpr int kWidth            = 720;
+    static constexpr int kCollapsedHeight  = 472;
+    static constexpr int kDrawer1RowHeight = 584;
+    static constexpr int kDrawer2RowHeight = 656;
 
     ActiveDrawer activeDrawer = ActiveDrawer::None;
     juce::Rectangle<float> radarArea;
@@ -201,8 +231,13 @@ private:
     float smoothedSagVisual = 0.0f;
     float smoothedDriftX = 0.0f;
     float smoothedDriftY = 0.0f;
+    float currentGlideRatio = 1.0f;
+    bool  scratchActiveVisual = false;
+    float scratchVelocityVisual = 0.0f;
+    float scratchFlashAlpha = 0.0f;
 
-    float sweepAngle = 0.0f; // radians [0, 2pi), 0 = top (000°)
+    float sweepAngle = 0.0f;
+    float jitterPhase = 0.0f;
     std::array<float, sagcloud::ScopeTelemetry::kNumGrains> grainPos {};
     std::array<float, sagcloud::ScopeTelemetry::kNumGrains> grainAmp {};
     std::array<float, sagcloud::ScopeTelemetry::kNumGrains> blipBrightness {};
