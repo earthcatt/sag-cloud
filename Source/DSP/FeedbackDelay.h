@@ -47,7 +47,7 @@ public:
         outR = readLinear (bufR, delaySamples);
     }
 
-    inline void writeFeedbackSample (float inL, float inR, float hpfHz, float lpfHz) noexcept
+    inline void writeFeedbackSample (float inL, float inR, float hpfHz, float lpfHz, bool pingPong = false) noexcept
     {
         const float maxFreq = static_cast<float> (sampleRate) * 0.44f;
         const float hpFreq = std::clamp (hpfHz, 40.0f, std::min (1000.0f, maxFreq));
@@ -60,8 +60,12 @@ public:
         const float bandL = processTptLowPass (hiL, lpFreq, lp1L, lp2L);
         const float bandR = processTptLowPass (hiR, lpFreq, lp1R, lp2R);
 
-        bufL[static_cast<size_t> (writePos)] = std::tanh (bandL * 0.88f);
-        bufR[static_cast<size_t> (writePos)] = std::tanh (bandR * 0.88f);
+        const float satL = std::tanh (bandL * 0.88f);
+        const float satR = std::tanh (bandR * 0.88f);
+
+        // Ping-Pong alternates feedback taps L <-> R for wide tape echoes
+        bufL[static_cast<size_t> (writePos)] = pingPong ? satR : satL;
+        bufR[static_cast<size_t> (writePos)] = pingPong ? satL : satR;
 
         writePos = (writePos + 1) & bufferMask;
     }

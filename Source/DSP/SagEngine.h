@@ -8,10 +8,9 @@ namespace sagcloud
 {
 
 // Shared "Sag" Engine with 3 Power Supply Modes + Coupled Power-Rail Starvation (LR4 Crossover):
-// - Phase-coherent 4th-order Linkwitz-Riley (LR4) crossover (80 Hz - 500 Hz, default 180 Hz)
-// - Measures Low-Band RMS current draw into an asymmetric RC capacitor discharge/recharge envelope (V_rail)
-// - Starves ONLY the Upper Band's fractional delay read head (sagging upper harmonics without detuning sub-bass)
-// - Exposes getRailStarveAmount() to shift Murk's asymmetric waveshaper DC bias for even-order harmonic bloom
+// - CLASSIC BATTERY (0): Slow, syrupy pitch sag and soft-knee compression
+// - DIODE GLUE (1): Faster harmonic leveling + subtle transformer low-mid bump (60-120 Hz)
+// - TUBE BLOOM (2): Warm even-order harmonic swell with asymmetric tube-cathode sag
 class SagEngine
 {
 public:
@@ -19,7 +18,7 @@ public:
     {
         kBattery = 0,
         kDiodeGlue = 1,
-        kBrownoutAC = 2
+        kTubeBloom = 2
     };
 
     void prepare (double newSampleRate)
@@ -129,7 +128,7 @@ public:
             atk = atk * atk;
             rel = std::pow (rel, 1.6f);
         }
-        else if (powerMode == kBrownoutAC)
+        else if (powerMode == kTubeBloom)
         {
             rel = std::sqrt (rel);
         }
@@ -139,10 +138,10 @@ public:
         else
             envState = rel * envState + (1.0f - rel) * detector;
 
-        const float threshold = (powerMode == kBrownoutAC) ? 0.045f : 0.06f;
+        const float threshold = (powerMode == kTubeBloom) ? 0.045f : 0.06f;
         const float over = std::max (0.0f, envState - threshold);
         const float knee = over / (over + 0.22f);
-        const float modeGain = (powerMode == kBrownoutAC) ? 1.65f : 1.45f;
+        const float modeGain = (powerMode == kTubeBloom) ? 1.58f : 1.45f;
         const float sagIntensity = std::clamp (knee * sagAmount * modeGain, 0.0f, 1.0f);
         currentSagDisplay = std::max (sagIntensity, railStarveLevel);
 
@@ -152,7 +151,7 @@ public:
         upperDelayL[static_cast<size_t> (writePos)] = hiL;
         upperDelayR[static_cast<size_t> (writePos)] = hiR;
 
-        const float pitchModeScale = (powerMode == kDiodeGlue) ? 0.35f : (powerMode == kBrownoutAC ? 1.25f : 1.0f);
+        const float pitchModeScale = (powerMode == kDiodeGlue) ? 0.35f : (powerMode == kTubeBloom ? 0.75f : 1.0f);
         const float centsNorm = std::clamp (pitchDepthCents, 0.0f, 150.0f) / 100.0f;
         const float maxDelayMs = 42.0f * centsNorm * pitchModeScale;
         const float maxAllowedDelay = static_cast<float> (bufferSize - 6);
@@ -183,12 +182,13 @@ public:
         const float makeup = 1.0f + sagAmount * (0.14f + chokeRatio * 0.16f);
         const float finalGain = chokeGain * makeup;
 
-        const float drive = 1.0f + effSag * (0.35f + chokeRatio * (powerMode == kBrownoutAC ? 0.95f : 0.65f));
+        const float drive = 1.0f + effSag * (0.35f + chokeRatio * (powerMode == kTubeBloom ? 1.05f : 0.65f));
         const float norm = 1.0f / std::tanh (drive);
 
-        if (powerMode == kBrownoutAC)
+        if (powerMode == kTubeBloom)
         {
-            const float asym = effSag * 0.12f;
+            // Warm even-order harmonic tube-cathode swell (asymmetric soft-clipping bloom)
+            const float asym = effSag * 0.18f;
             outL = (std::tanh ((outL * finalGain + asym) * drive) - std::tanh (asym * drive)) * norm;
             outR = (std::tanh ((outR * finalGain + asym) * drive) - std::tanh (asym * drive)) * norm;
         }

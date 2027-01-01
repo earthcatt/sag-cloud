@@ -190,6 +190,7 @@ private:
     std::atomic<float>* murkMixParam = nullptr;
     std::atomic<float>* murkTapeBiasParam = nullptr;
     std::atomic<float>* murkTapeWearParam = nullptr;
+    std::atomic<float>* murkFilterSlopeParam = nullptr;
 
     // HALF-TIME & SCRATCH raw parameter pointers
     std::atomic<float>* halfTimeRatioParam = nullptr;
@@ -217,6 +218,7 @@ private:
     std::atomic<float>* fbHpfParam = nullptr;
     std::atomic<float>* fbLpfParam = nullptr;
     std::atomic<float>* fbMixParam = nullptr;
+    std::atomic<float>* fbPingPongParam = nullptr;
     std::atomic<float>* latencyModeParam = nullptr;
     std::atomic<float>* preEchoBleedParam = nullptr;
     std::atomic<float>* preEchoTimeParam = nullptr;

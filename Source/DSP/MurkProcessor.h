@@ -26,6 +26,7 @@ public:
     void reset() noexcept
     {
         ic1L = ic2L = ic1R = ic2R = 0.0f;
+        ic1bL = ic2bL = ic1bR = ic2bR = 0.0f;
         dcInL = dcOutL = dcInR = dcOutR = 0.0f;
         lpSplitL = lpSplitR = 0.0f;
         biasLpL = biasLpR = 0.0f;
@@ -47,7 +48,8 @@ public:
                                float lrOffsetNorm,
                                float tapeBias = 0.5f,
                                float tapeWear = 0.0f,
-                               float coupledRailStarve = 0.0f) noexcept
+                               float coupledRailStarve = 0.0f,
+                               bool  slope24dB = false) noexcept
     {
         const float murk = std::clamp (murkAmount, 0.0f, 1.0f);
         const float drv  = std::clamp (driveParam, 0.0f, 1.0f);
@@ -139,8 +141,19 @@ public:
         const float q = std::clamp (resonanceQ + murk * 0.25f, 0.5f, 4.0f);
         const float k = 1.0f / q;
 
-        left  = processTptLowPass (preFilterL, cutoffL, k, ic1L, ic2L);
-        right = processTptLowPass (preFilterR, cutoffR, k, ic1R, ic2R);
+        float filtL = processTptLowPass (preFilterL, cutoffL, k, ic1L, ic2L);
+        float filtR = processTptLowPass (preFilterR, cutoffR, k, ic1R, ic2R);
+
+        // Optional 24 dB/oct resonant ladder-style cascaded 4-pole stage
+        if (slope24dB)
+        {
+            const float k2 = 1.0f / std::clamp (q * 0.85f, 0.55f, 3.2f);
+            filtL = processTptLowPass (std::tanh (filtL * 1.15f) / 1.15f, cutoffL, k2, ic1bL, ic2bL);
+            filtR = processTptLowPass (std::tanh (filtR * 1.15f) / 1.15f, cutoffR, k2, ic1bR, ic2bR);
+        }
+
+        left  = filtL;
+        right = filtR;
     }
 
 private:
@@ -177,6 +190,7 @@ private:
     float wearSmoothCoeff = 0.999f;
 
     float ic1L = 0.0f, ic2L = 0.0f, ic1R = 0.0f, ic2R = 0.0f;
+    float ic1bL = 0.0f, ic2bL = 0.0f, ic1bR = 0.0f, ic2bR = 0.0f;
     float dcInL = 0.0f, dcOutL = 0.0f, dcInR = 0.0f, dcOutR = 0.0f;
     float lpSplitL = 0.0f, lpSplitR = 0.0f;
     float biasLpL = 0.0f, biasLpR = 0.0f;

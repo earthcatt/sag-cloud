@@ -39,7 +39,7 @@ inline const juce::Colour kDeepGold      { 0xFFD4A94E }; // Active encoder progr
 struct InspectorEntry
 {
     juce::String title;
-    juce::String jpSub;
+    juce::String categoryTag;
     juce::String description;
     juce::String tip;
     int stageIndex = -1; // 0:IN, 1:SAG, 2:HALF, 3:CLOUD, 4:DRIFT, 5:MURK, 6:FBK, 7:OUT
@@ -82,6 +82,9 @@ public:
     SunlitParchmentLookAndFeel();
 
     juce::Font makeMonoFont (float size, bool bold = false) const;
+    juce::Font makeBanglaFont (float size) const;
+
+    void drawLabel (juce::Graphics& g, juce::Label& label) override;
 
     static void drawSteppedWindow (juce::Graphics& g,
                                    juce::Rectangle<int> bounds,
@@ -142,6 +145,7 @@ public:
 
 private:
     juce::String monoTypefaceName;
+    juce::String banglaTypefaceName;
 };
 
 // Inner scalable content view so stepped integer zoom (100% / 125% / 150%) stays razor-sharp in all DAWs
@@ -260,17 +264,19 @@ private:
     juce::Label driftMixLabel, driftWowRateLabel, driftWowDepthLabel, driftFlutterRateLabel, driftFlutterDepthLabel, driftPhaseLabel, driftDimLabel;
     juce::ComboBox driftDimBox;
 
-    // Drawer 4: MURK (2 rows: Mix/Cutoff/ResQ/Drive + Grit/LR/Bias/Wear)
+    // Drawer 4: MURK Controls (8 dials + Filter Slope)
     PixelKnob murkMixSlider, murkCutoffSlider, murkResSlider, murkDriveSlider;
     PixelKnob murkGritSlider, murkLrOffsetSlider, murkBiasSlider, murkWearSlider;
     juce::Label murkMixLabel, murkCutoffLabel, murkResLabel, murkDriveLabel;
-    juce::Label murkGritLabel, murkLrOffsetLabel, murkBiasLabel, murkWearLabel;
+    juce::Label murkGritLabel, murkLrOffsetLabel, murkBiasLabel, murkWearLabel, murkSlopeLabel;
+    juce::ComboBox murkSlopeBox;
 
-    // Drawer 5: FEEDBACK (2 rows: Mix/Delay/Amount/HPF/LPF + Pre-Bleed/Pre-Time)
+    // Drawer 5: FEEDBACK Controls (5 dials + Pre-Echo + Ping-Pong)
     PixelKnob fbMixSlider, fbDelaySlider, fbAmountSlider, fbHpfSlider, fbLpfSlider;
     PixelKnob preEchoBleedSlider, preEchoTimeSlider;
     juce::Label fbMixLabel, fbDelayLabel, fbAmountLabel, fbHpfLabel, fbLpfLabel;
     juce::Label preEchoBleedLabel, preEchoTimeLabel;
+    juce::ToggleButton fbPingPongButton { "PING-PONG" };
 
     // Drawer 6: HALF-TIME, BRAKE & VINYL SCRATCH (2 rows)
     PixelKnob halfTimeMixSlider, halfTimeWindowSlider, glideTimeSlider, reelMassSlider;
@@ -306,9 +312,11 @@ private:
 
     std::unique_ptr<SliderAttach> murkMixAttach, murkCutoffAttach, murkResAttach, murkDriveAttach;
     std::unique_ptr<SliderAttach> murkGritAttach, murkLrOffsetAttach, murkBiasAttach, murkWearAttach;
+    std::unique_ptr<ComboAttach>  murkSlopeAttach;
 
     std::unique_ptr<SliderAttach> fbMixAttach, fbDelayAttach, fbAmountAttach, fbHpfAttach, fbLpfAttach;
     std::unique_ptr<SliderAttach> preEchoBleedAttach, preEchoTimeAttach;
+    std::unique_ptr<ButtonAttach> fbPingPongAttach;
 
     std::unique_ptr<SliderAttach> halfTimeMixAttach, halfTimeWindowAttach, glideTimeAttach, reelMassAttach;
     std::unique_ptr<ComboAttach>  halfTimeRatioAttach;
@@ -364,6 +372,7 @@ private:
     float limiterFlashAlpha = 0.0f;
     float reelAngle = 0.0f;
     float freezeShimmerPhase = 0.0f;
+    float flowerSwayState = 0.0f;
     std::array<float, sagcloud::ScopeTelemetry::kNumGrains> grainPos {};
     std::array<float, sagcloud::ScopeTelemetry::kNumGrains> grainAmp {};
 

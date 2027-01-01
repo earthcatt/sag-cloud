@@ -56,8 +56,9 @@ constexpr const char* kParamMurkDrive     = "murkDrive";
 constexpr const char* kParamMurkGrit      = "murkGrit";
 constexpr const char* kParamMurkLrOffset  = "murkLrOffset";
 constexpr const char* kParamMurkMix       = "murkMix";
-constexpr const char* kParamMurkTapeBias  = "murkTapeBias";
-constexpr const char* kParamMurkTapeWear  = "murkTapeWear";
+constexpr const char* kParamMurkTapeBias    = "murkTapeBias";
+constexpr const char* kParamMurkTapeWear    = "murkTapeWear";
+constexpr const char* kParamMurkFilterSlope = "murkFilterSlope";
 
 // HALF-TIME & SCRATCH drawer params
 constexpr const char* kParamHalfTimeRatio   = "halfTimeRatio";
@@ -85,6 +86,7 @@ constexpr const char* kParamFbDelay = "fbDelay";
 constexpr const char* kParamFbHpf   = "fbHpf";
 constexpr const char* kParamFbLpf         = "fbLpf";
 constexpr const char* kParamFbMix         = "fbMix";
+constexpr const char* kParamFbPingPong    = "fbPingPong";
 constexpr const char* kParamLatencyMode   = "latencyMode";
 constexpr const char* kParamPreEchoBleed  = "preEchoBleed";
 constexpr const char* kParamPreEchoTime   = "preEchoTime";
@@ -171,8 +173,9 @@ SagCloudAudioProcessor::SagCloudAudioProcessor()
     murkGritParam      = apvts.getRawParameterValue (kParamMurkGrit);
     murkLrOffsetParam  = apvts.getRawParameterValue (kParamMurkLrOffset);
     murkMixParam       = apvts.getRawParameterValue (kParamMurkMix);
-    murkTapeBiasParam  = apvts.getRawParameterValue (kParamMurkTapeBias);
-    murkTapeWearParam  = apvts.getRawParameterValue (kParamMurkTapeWear);
+    murkTapeBiasParam    = apvts.getRawParameterValue (kParamMurkTapeBias);
+    murkTapeWearParam    = apvts.getRawParameterValue (kParamMurkTapeWear);
+    murkFilterSlopeParam = apvts.getRawParameterValue (kParamMurkFilterSlope);
 
     halfTimeRatioParam   = apvts.getRawParameterValue (kParamHalfTimeRatio);
     halfTimeWindowParam  = apvts.getRawParameterValue (kParamHalfTimeWindow);
@@ -197,6 +200,7 @@ SagCloudAudioProcessor::SagCloudAudioProcessor()
     fbHpfParam   = apvts.getRawParameterValue (kParamFbHpf);
     fbLpfParam        = apvts.getRawParameterValue (kParamFbLpf);
     fbMixParam        = apvts.getRawParameterValue (kParamFbMix);
+    fbPingPongParam   = apvts.getRawParameterValue (kParamFbPingPong);
     latencyModeParam  = apvts.getRawParameterValue (kParamLatencyMode);
     preEchoBleedParam = apvts.getRawParameterValue (kParamPreEchoBleed);
     preEchoTimeParam  = apvts.getRawParameterValue (kParamPreEchoTime);
@@ -273,7 +277,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::crea
         juce::ParameterID { kParamSagMix, 1 }, "Sag Mix", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f, pctAttrs));
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { kParamSagPowerMode, 1 }, "Power Mode",
-        juce::StringArray { "BATTERY", "DIODE GLUE", "BROWNOUT AC" }, 0));
+        juce::StringArray { "CLASSIC BATTERY", "DIODE GLUE", "TUBE BLOOM" }, 0));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kParamSagSplitHz, 1 }, "Rail Split", juce::NormalisableRange<float> (80.0f, 500.0f, 1.0f, 0.55f), 180.0f, hzAttrs));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
@@ -301,7 +305,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::crea
         juce::ParameterID { kParamCloudMix, 1 }, "Cloud Mix", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f, pctAttrs));
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { kParamCloudEngineMode, 1 }, "Cloud Engine",
-        juce::StringArray { "CLOUD", "REVERSE", "RESONATE" }, 0));
+        juce::StringArray { "CLASSIC CLOUD", "REVERSE SWELL", "RESONATE" }, 0));
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { kParamCloudBitDepth, 1 }, "Cloud Tone",
         juce::StringArray { "CLEAN 24", "VINTAGE 10" }, 0));
@@ -341,7 +345,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::crea
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kParamMurkTapeBias, 1 }, "Tape Bias", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.50f, pctAttrs));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { kParamMurkTapeWear, 1 }, "Tape Wear", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.15f, pctAttrs));
+        juce::ParameterID { kParamMurkTapeWear, 1 }, "Tape Wear", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.00f, pctAttrs));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { kParamMurkFilterSlope, 1 }, "Filter Slope",
+        juce::StringArray { "12 dB", "24 dB" }, 0));
 
     // HALF-TIME & SCRATCH Drawer
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
@@ -358,7 +365,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::crea
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { kParamReelBrake, 1 }, "Reel Brake", false));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { kParamReelMass, 1 }, "Reel Mass", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.45f, pctAttrs));
+        juce::ParameterID { kParamReelMass, 1 }, "Reel Mass", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 0.00f, pctAttrs));
 
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { kParamScratchTrigger, 1 }, "Scratch Trigger", false));
@@ -394,6 +401,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::crea
         juce::ParameterID { kParamFbLpf, 1 }, "Feedback LPF", juce::NormalisableRange<float> (1200.0f, 12000.0f, 10.0f, 0.5f), 3800.0f, hzAttrs));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kParamFbMix, 1 }, "Feedback Mix", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f, pctAttrs));
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { kParamFbPingPong, 1 }, "Ping-Pong", false));
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { kParamLatencyMode, 1 }, "Latency Mode",
         juce::StringArray { "TRACK (0ms)", "MIX (120ms)" }, 0));
@@ -595,6 +604,8 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     const bool vintage10Bit    = juce::roundToInt (cloudBitDepthParam->load (std::memory_order_relaxed)) == 1;
     const bool cloudMidiLock   = cloudMidiLockParam->load (std::memory_order_relaxed) > 0.5f;
     const int  driftDimMode    = juce::roundToInt (driftDimModeParam->load (std::memory_order_relaxed));
+    const bool murkSlope24dB   = juce::roundToInt (murkFilterSlopeParam->load (std::memory_order_relaxed)) == 1;
+    const bool fbPingPong      = fbPingPongParam->load (std::memory_order_relaxed) > 0.5f;
     const bool mixLookahead    = juce::roundToInt (latencyModeParam->load (std::memory_order_relaxed)) == 1;
 
     const int desiredLatency = mixLookahead ? printThrough.getLookaheadSamples() : 0;
@@ -753,15 +764,15 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         // 5. Drift (Slow Random Pitch Wobble + Dimension-D BBD Stereo Widening)
         driftModulator.processDelay (L, R, driftVal, driftMix, driftDimMode);
 
-        // 6. Murk (Tape Bias + Wear + Dark Resonant LPF + Coupled V_rail Harmonic Bloom)
+        // 6. Murk (Tape Bias + Wear + 12/24 dB Resonant LPF + Coupled V_rail Harmonic Bloom)
         {
             const float preL = L, preR = R;
-            murkProcessor.processSample (L, R, murkVal, murkCutoff, murkRes, murkDrive, murkGrit, lrOffset, murkBias, murkWear, railStarve);
+            murkProcessor.processSample (L, R, murkVal, murkCutoff, murkRes, murkDrive, murkGrit, lrOffset, murkBias, murkWear, railStarve, murkSlope24dB);
             L = preL * (1.0f - murkMix) + L * murkMix;
             R = preR * (1.0f - murkMix) + R * murkMix;
         }
 
-        feedbackDelay.writeFeedbackSample (L, R, fbHpfHz, fbLpfHz);
+        feedbackDelay.writeFeedbackSample (L, R, fbHpfHz, fbLpfHz, fbPingPong);
 
         const float outL = softLimitOutput ((dryL * (1.0f - mixVal) + L * mixVal) * outGain, blockLimited);
         const float outR = softLimitOutput ((dryR * (1.0f - mixVal) + R * mixVal) * outGain, blockLimited);

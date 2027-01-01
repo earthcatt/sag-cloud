@@ -18,13 +18,26 @@ juce::String resolveCrossPlatformMonoFont()
     }
     return juce::Font::getDefaultMonospacedFontName();
 }
+
+juce::String resolveBanglaFont()
+{
+    const auto available = juce::Font::findAllTypefaceNames();
+    const juce::StringArray preferred { "Hind Siliguri", "Kohinoor Bangla", "Nirmala UI", "Bangla Sangam MN", "Bangla MN", "Noto Sans Bengali" };
+    for (const auto& name : preferred)
+    {
+        if (available.contains (name))
+            return name;
+    }
+    return juce::Font::getDefaultSansSerifFontName();
+}
 } // namespace
 
 //==============================================================================
 // SunlitParchmentLookAndFeel
 //==============================================================================
 SunlitParchmentLookAndFeel::SunlitParchmentLookAndFeel()
-    : monoTypefaceName (resolveCrossPlatformMonoFont())
+    : monoTypefaceName (resolveCrossPlatformMonoFont()),
+      banglaTypefaceName (resolveBanglaFont())
 {
     setColour (juce::ComboBox::backgroundColourId, vbloom::kParchment);
     setColour (juce::ComboBox::outlineColourId, vbloom::kBorderDark);
@@ -41,6 +54,54 @@ juce::Font SunlitParchmentLookAndFeel::makeMonoFont (float size, bool bold) cons
 {
     auto options = juce::FontOptions (monoTypefaceName, size, bold ? juce::Font::bold : juce::Font::plain);
     return juce::Font (options);
+}
+
+juce::Font SunlitParchmentLookAndFeel::makeBanglaFont (float size) const
+{
+    auto options = juce::FontOptions (banglaTypefaceName, size, juce::Font::plain);
+    return juce::Font (options);
+}
+
+void SunlitParchmentLookAndFeel::drawLabel (juce::Graphics& g, juce::Label& label)
+{
+    g.fillAll (label.findColour (juce::Label::backgroundColourId));
+
+    if (! label.isBeingEdited())
+    {
+        const auto text = label.getText();
+        const int openParen = text.indexOfChar ('(');
+        const int closeParen = text.lastIndexOfChar (')');
+
+        // Render dual English monospace + Bangla-capable font for main knob labels like "SAG (ভাটা)"
+        if (openParen > 0 && closeParen > openParen && ! label.isEditable())
+        {
+            const auto engPart = text.substring (0, openParen);
+            const auto bnPart  = text.substring (openParen, closeParen + 1);
+            const auto baseFont = label.getFont();
+            const auto bnFont   = makeBanglaFont (baseFont.getHeight() + 1.0f);
+
+            juce::AttributedString attr;
+            attr.setJustification (label.getJustificationType());
+            attr.append (engPart, baseFont, label.findColour (juce::Label::textColourId));
+            attr.append (bnPart,  bnFont,   vbloom::kInkMuted);
+
+            juce::TextLayout layout;
+            layout.createLayout (attr, static_cast<float> (label.getWidth()));
+            const float yOff = std::max (0.0f, (static_cast<float> (label.getHeight()) - layout.getHeight()) * 0.5f);
+            layout.draw (g, label.getLocalBounds().toFloat().withY (yOff));
+        }
+        else
+        {
+            juce::LookAndFeel_V4::drawLabel (g, label);
+        }
+    }
+
+    const auto outlineCol = label.findColour (juce::Label::outlineColourId);
+    if (! outlineCol.isTransparent())
+    {
+        g.setColour (outlineCol);
+        g.drawRect (label.getLocalBounds(), 1);
+    }
 }
 
 void SunlitParchmentLookAndFeel::drawSteppedWindow (juce::Graphics& g,
@@ -423,11 +484,11 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
         bpmValueEditor.setText (juce::String (clamped, 1), juce::dontSendNotification);
     };
     addAndMakeVisible (bpmValueEditor);
-    registerInspector (&bpmValueEditor, { "TEMPO BPM", "テンポ", "Manual tempo (40-240 BPM) driving Scratch note divisions and Cloud Skip beat jumps.", "Type an exact BPM or latch HOST to track Ableton Live.", 2 });
+    registerInspector (&bpmValueEditor, { "TEMPO BPM", "CLOCK", "Manual tempo (40-240 BPM) driving Scratch note divisions and Cloud Skip beat jumps.", "Type an exact BPM or latch HOST to track Ableton Live.", 2 });
 
     hostBpmButton.setClickingTogglesState (true);
     addAndMakeVisible (hostBpmButton);
-    registerInspector (&hostBpmButton, { "HOST SYNC", "同期", "Locks internal tempo clock to your DAW's live project BPM instead of the manual BPM box.", "Leave OFF for standalone or custom polyrhythmic scratch speeds.", 2 });
+    registerInspector (&hostBpmButton, { "HOST SYNC", "CLOCK", "Locks internal tempo clock to your DAW's live project BPM instead of the manual BPM box.", "Leave OFF for standalone or custom polyrhythmic scratch speeds.", 2 });
 
     latencyModeBtn.onClick = [this]
     {
@@ -441,14 +502,14 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
         selectInspectedComponent (&latencyModeBtn);
     };
     addAndMakeVisible (latencyModeBtn);
-    registerInspector (&latencyModeBtn, { "TRACK / MIX MODE", "遅延切替", "TRK: 0 ms zero-latency tracking. MIX: 120 ms lookahead enabling Magnetic Print-Through Pre-Echo with DAW PDC.", "Switch to MIX and raise PRE-BLEED in FBK [+] for eerie pre-transient tape ghosts.", 0 });
+    registerInspector (&latencyModeBtn, { "TRACK / MIX MODE", "LATENCY", "TRK: 0 ms zero-latency tracking. MIX: 120 ms lookahead enabling Magnetic Print-Through Pre-Echo with DAW PDC.", "Switch to MIX and raise PRE-BLEED in FBK [+] for eerie pre-transient tape ghosts.", 0 });
 
     slotABtn.onClick = [this] { switchAbSlot (false); };
     slotBBtn.onClick = [this] { switchAbSlot (true); };
     addAndMakeVisible (slotABtn);
     addAndMakeVisible (slotBBtn);
-    registerInspector (&slotABtn, { "A/B COMPARE", "比較", "Instantaneously toggles between two UI-side state snapshots (Slot A and Slot B).", "Tweak freely in Slot B, then click A to verify your mix didn't lose punch.", 7 });
-    registerInspector (&slotBBtn, { "A/B COMPARE", "比較", "Instantaneously toggles between two UI-side state snapshots (Slot A and Slot B).", "Use Cmd+Z / Ctrl+Z anytime to Undo/Redo parameter edits.", 7 });
+    registerInspector (&slotABtn, { "A/B COMPARE", "UTILITY", "Instantaneously toggles between two UI-side state snapshots (Slot A and Slot B).", "Tweak freely in Slot B, then click A to verify your mix didn't lose punch.", 7 });
+    registerInspector (&slotBBtn, { "A/B COMPARE", "UTILITY", "Instantaneously toggles between two UI-side state snapshots (Slot A and Slot B).", "Use Cmd+Z / Ctrl+Z anytime to Undo/Redo parameter edits.", 7 });
 
     prevPresetBtn.onClick = [this] { cyclePreset (-1); };
     nextPresetBtn.onClick = [this] { cyclePreset (1); };
@@ -470,7 +531,7 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
     addAndMakeVisible (loadPresetBtn);
     addAndMakeVisible (zoomBtn);
     addAndMakeVisible (infoToggleBtn);
-    registerInspector (&zoomBtn, { "PIXEL ZOOM", "拡大率", "Steps the integer pixel scale cleanly across 100%, 125%, and 150% with zero blur.", "Keeps the 2px virtual pixel grid razor-sharp on Retina/HiDPI displays.", 7 });
+    registerInspector (&zoomBtn, { "PIXEL ZOOM", "DISPLAY", "Steps the integer pixel scale cleanly across 100%, 125%, and 150% with zero blur.", "Keeps the 2px virtual pixel grid razor-sharp on Retina/HiDPI displays.", 7 });
 
     const auto& presets = SagCloudAudioProcessor::getFactoryPresets();
     juce::String lastCategory;
@@ -495,48 +556,48 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
             audioProcessor.applyPreset (idx);
     };
 
-    // --- Row 1: Primary Bitmap Hardware Dials ---
-    setupDial (sagSlider,   sagLabel,   juce::String::fromUTF8 ("SAG // \xe3\x82\xb5\xe3\x82\xb0"), 0.68,
-               { "SAG", "サグ", "Dynamic power-rail droop. Loud hits dip pitch and apply soft-knee voltage choking.", "Hold Shift+Drag for 10x fine tune. Open SAG [+] for LR4 Cross-Band Starve.", 1 }, true);
-    setupDial (cloudSlider, cloudLabel, juce::String::fromUTF8 ("CLOUD // \xe9\x9b\xb2"),            0.22,
-               { "CLOUD", "雲", "Tonal granular halo reading a 1.0s circular buffer locked to musical intervals or MIDI.", "Open CLOUD [+] to latch MIDI Lock and play chords into RESONATE or CLOUD.", 3 }, true);
-    setupDial (driftSlider, driftLabel, juce::String::fromUTF8 ("DRIFT // \xe6\x8f\xba"),            0.58,
-               { "DRIFT", "揺", "Slow tape capstan wow & flutter modulating both main delay and Cloud grain heads.", "Open DRIFT [+] to engage DIM Mode I/II for Dimension-D BBD widening.", 4 }, true);
-    setupDial (murkSlider,  murkLabel,  juce::String::fromUTF8 ("MURK // \xe6\xbf\x81"),             0.62,
-               { "MURK", "濁", "Warm asymmetric tape saturation linked to a dark resonant 2-pole low-pass filter.", "When Cross-Band Starve is active, low hits bloom even-order harmonics here.", 5 }, true);
+    // --- Row 1: Primary Bitmap Hardware Dials (Bangla sub-labels strictly in ()) ---
+    setupDial (sagSlider,   sagLabel,   juce::String::fromUTF8 ("SAG (\xe0\xa6\xad\xe0\xa6\xbe\xe0\xa6\x9f\xe0\xa6\xbe)"),   0.68,
+               { "SAG", "POWER RAIL", "Dynamic power-rail droop. Loud hits dip pitch and apply soft-knee voltage choking.", "Hold Shift+Drag for 10x fine tune. Open SAG [+] for LR4 Cross-Band Starve.", 1 }, true);
+    setupDial (cloudSlider, cloudLabel, juce::String::fromUTF8 ("CLOUD (\xe0\xa6\xae\xe0\xa7\x87\xe0\xa6\x98)"),            0.22,
+               { "CLOUD", "GRANULAR", "Tonal granular halo reading a 1.0s circular buffer locked to musical intervals or MIDI.", "Open CLOUD [+] to latch MIDI Lock and play chords into RESONATE or CLOUD.", 3 }, true);
+    setupDial (driftSlider, driftLabel, juce::String::fromUTF8 ("DRIFT (\xe0\xa6\xa6\xe0\xa7\x8b\xe0\xa6\xb2)"),            0.58,
+               { "DRIFT", "TAPE WOW", "Slow tape capstan wow & flutter modulating both main delay and Cloud grain heads.", "Open DRIFT [+] to engage DIM Mode I/II for Dimension-D BBD widening.", 4 }, true);
+    setupDial (murkSlider,  murkLabel,  juce::String::fromUTF8 ("MURK (\xe0\xa6\x9b\xe0\xa6\xbe\xe0\xa7\x9f\xe0\xa6\xbe)"), 0.62,
+               { "MURK", "SAT + LPF", "Warm asymmetric tape saturation linked to a dark resonant 12/24 dB low-pass filter.", "When Cross-Band Starve is active, low hits bloom even-order harmonics here.", 5 }, true);
 
-    setupDrawerButton (sagDrawerBtn,      ActiveDrawer::Sag,      { "SAG BAY", "電源回路", "Calibrate Input Gain, Attack/Release, Pitch, Choke, Power Mode, and LR4 Cross-Band Starve.", "Green LED = active; Gold LED = special mode (Diode Glue / Cross-Band Starve).", 1 });
-    setupDrawerButton (cloudDrawerBtn,    ActiveDrawer::Cloud,    { "CLOUD BAY", "粒状雲", "Shape Grain Size, Density, Scatter, Smear, Skip, Engine Mode, Vintage 10, and MIDI Lock.", "Route a MIDI track to VOLTAGE BLOOM and latch MIDI for sympathetic chords.", 3 });
-    setupDrawerButton (driftDrawerBtn,    ActiveDrawer::Drift,    { "DRIFT BAY", "テープ揺", "Fine-tune Wow/Flutter rates, L/R Phase Offset, and Dimension-D BBD chorus.", "Set Phase to 120-180 deg for wide stereo tape swimming.", 4 });
-    setupDrawerButton (murkDrawerBtn,     ActiveDrawer::Murk,     { "MURK BAY", "磁気飽和", "Dial Cutoff, Resonance Q, Drive, Grit, L/R Analog Offset, Tape Bias, and Wear.", "Under-bias (<40%) gets crispy; over-bias (>65%) gets thick and dark.", 5 });
-    setupDrawerButton (feedbackDrawerBtn, ActiveDrawer::Feedback, { "FEEDBACK & PRE-ECHO", "帰還・転写", "Configure Delay Tap, Amount, loop HPF/LPF haze, and Magnetic Print-Through Pre-Echo.", "Enable MIX (120ms) in header, then raise PRE-BLEED for smeared pre-echoes.", 6 });
-    setupDrawerButton (halfTimeDrawerBtn, ActiveDrawer::HalfTime, { "HALF-TIME & SCRATCH", "変速・擦", "Control Speed Ratio, Glide, Reel Brake/Mass, Reverse, and Ableton Vinyl Scratch.", "Click & drag either LCD tape reel to audition manual scratching live.", 2 });
+    setupDrawerButton (sagDrawerBtn,      ActiveDrawer::Sag,      { "SAG BAY", "STAGE 01", "Calibrate Input Gain, Attack/Release, Pitch, Choke, Power Mode, and LR4 Cross-Band Starve.", "Green LED = active; Gold LED = special mode (Diode Glue / Tube Bloom / Cross-Band Starve).", 1 });
+    setupDrawerButton (cloudDrawerBtn,    ActiveDrawer::Cloud,    { "CLOUD BAY", "STAGE 03", "Shape Grain Size, Density, Scatter, Smear, Skip, Engine Mode, Vintage 10, and MIDI Lock.", "Route a MIDI track to VOLTAGE BLOOM and latch MIDI for sympathetic chords.", 3 });
+    setupDrawerButton (driftDrawerBtn,    ActiveDrawer::Drift,    { "DRIFT BAY", "STAGE 04", "Fine-tune Wow/Flutter rates, L/R Phase Offset, and Dimension-D BBD chorus.", "Set Phase to 120-180 deg for wide stereo tape swimming.", 4 });
+    setupDrawerButton (murkDrawerBtn,     ActiveDrawer::Murk,     { "MURK BAY", "STAGE 05", "Dial Cutoff, Resonance Q, Drive, Grit, L/R Offset, Tape Bias, Wear, and 12/24 dB Slope.", "Under-bias (<40%) gets crispy; over-bias (>65%) gets thick and dark.", 5 });
+    setupDrawerButton (feedbackDrawerBtn, ActiveDrawer::Feedback, { "FEEDBACK & PRE-ECHO", "STAGE 06", "Configure Delay Tap, Amount, Ping-Pong, loop HPF/LPF haze, and Magnetic Print-Through Pre-Echo.", "Enable MIX (120ms) in header, then raise PRE-BLEED for smeared pre-echoes.", 6 });
+    setupDrawerButton (halfTimeDrawerBtn, ActiveDrawer::HalfTime, { "HALF-TIME & SCRATCH", "STAGE 02", "Control Speed Ratio, Glide, Reel Brake/Mass, Reverse, and Ableton Vinyl Scratch.", "Click & drag either LCD tape reel to audition manual scratching live.", 2 });
 
-    // --- Row 2: Utility Strip + Preset Locks ---
-    setupDial (mixSlider,      mixLabel,      "[ MIX ]", 0.85,
-               { "MASTER MIX", "原音混合", "Global parallel dry/wet blend across the entire Voltage Bloom signal chain.", "Click the padlock beside MIX to keep your wet/dry ratio locked across presets.", 7 }, false);
-    setupDial (feedbackSlider, feedbackLabel, "[ FBK ]", 0.24,
-               { "FEEDBACK", "帰還量", "Feeds band-limited processed audio back before the Cloud and Murk stages.", "Combine with Cloud RESONATE + MIDI Lock for self-blooming chord tails.", 6 }, false);
-    setupDial (outputSlider,   outputLabel,   "[ OUT ]", 0.00,
-               { "OUTPUT TRIM", "出力", "Final output level (-18 to +12 dB) feeding the -0.5 dBFS soft safety limiter.", "Click the padlock beside OUT to preserve output gain while browsing presets.", 7 }, false);
+    // --- Row 2: Utility Strip + Preset Locks (Bangla sub-labels strictly in ()) ---
+    setupDial (mixSlider,      mixLabel,      juce::String::fromUTF8 ("MIX (\xe0\xa6\xae\xe0\xa6\xbf\xe0\xa6\xb6\xe0\xa7\x8d\xe0\xa6\xb0\xe0\xa6\xa3)"), 0.85,
+               { "MASTER MIX", "MASTER", "Global parallel dry/wet blend across the entire Voltage Bloom signal chain.", "Click the padlock beside MIX to keep your wet/dry ratio locked across presets.", 7 }, false);
+    setupDial (feedbackSlider, feedbackLabel, juce::String::fromUTF8 ("FBK (\xe0\xa6\xaa\xe0\xa7\x8d\xe0\xa6\xb0\xe0\xa6\xa4\xe0\xa6\xbf\xe0\xa6\xa7\xe0\xa7\x8d\xe0\xa6\xac\xe0\xa6\xa8\xe0\xa6\xbf)"), 0.24,
+               { "FEEDBACK", "LOOP", "Feeds band-limited processed audio back before the Cloud and Murk stages.", "Combine with Ping-Pong and Cloud RESONATE for wide self-blooming tails.", 6 }, false);
+    setupDial (outputSlider,   outputLabel,   juce::String::fromUTF8 ("OUT (\xe0\xa6\xae\xe0\xa6\xbe\xe0\xa6\xa4\xe0\xa7\x8d\xe0\xa6\xb0\xe0\xa6\xbe)"), 0.00,
+               { "OUTPUT TRIM", "MASTER", "Final output level (-18 to +12 dB) feeding the -0.5 dBFS soft safety limiter.", "Click the padlock beside OUT to preserve output gain while browsing presets.", 7 }, false);
 
     mixLockBtn.setClickingTogglesState (true);
     mixLockBtn.onClick = [this] { audioProcessor.setLockMix (mixLockBtn.getToggleState()); };
     addAndMakeVisible (mixLockBtn);
-    registerInspector (&mixLockBtn, { "LOCK MIX", "固定", "Locks Master MIX so browsing the 16 factory presets will not overwrite your blend.", "Ideal when auditioning presets on a parallel return bus (100% wet).", 7 });
+    registerInspector (&mixLockBtn, { "LOCK MIX", "PRESET LOCK", "Locks Master MIX so browsing the 16 factory presets will not overwrite your blend.", "Ideal when auditioning presets on a parallel return bus (100% wet).", 7 });
 
     outLockBtn.setClickingTogglesState (true);
     outLockBtn.onClick = [this] { audioProcessor.setLockOut (outLockBtn.getToggleState()); };
     addAndMakeVisible (outLockBtn);
-    registerInspector (&outLockBtn, { "LOCK OUTPUT", "固定", "Locks Output Trim so browsing presets preserves your exact gain staging.", "Keeps levels consistent when cycling from Init to Heavy Sag.", 7 });
+    registerInspector (&outLockBtn, { "LOCK OUTPUT", "PRESET LOCK", "Locks Output Trim so browsing presets preserves your exact gain staging.", "Keeps levels consistent when cycling from Init to Heavy Sag.", 7 });
 
     halfTimeButton.setClickingTogglesState (true);
     addAndMakeVisible (halfTimeButton);
-    registerInspector (&halfTimeButton, { "HALF-TIME", "半速変速", "Engages dual-head Hann-windowed varispeed (0.5x / 0.75x / 0.25x) with cassette motor glide.", "Increase GLIDE in [+] for syrupy pitch dives on bar transitions.", 2 });
+    registerInspector (&halfTimeButton, { "HALF-TIME", "VARISPEED", "Engages dual-head Hann-windowed varispeed (0.5x / 0.75x / 0.25x) with cassette motor glide.", "Increase GLIDE in [+] for syrupy pitch dives on bar transitions.", 2 });
 
     scratchButton.setClickingTogglesState (true);
     addAndMakeVisible (scratchButton);
-    registerInspector (&scratchButton, { "VINYL SCRATCH", "スクラッチ", "Momentary automation trigger firing click-free cosine-windowed buffer scrubs.", "Automate scratchTrigger for synced patterns, or drag the LCD tape reels directly.", 2 });
+    registerInspector (&scratchButton, { "VINYL SCRATCH", "AUTOMATION", "Momentary automation trigger firing click-free cosine-windowed buffer scrubs.", "Automate scratchTrigger for synced patterns, or drag the LCD tape reels directly.", 2 });
 
     auto initDrawerLabel = [this] (juce::Label& l, const char* txt, juce::Component* targetComp, const InspectorEntry& info)
     {
@@ -549,43 +610,43 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
     };
 
     // --- Drawer 1: SAG (2 rows) ---
-    setupDial (sagMixSlider,     sagMixLabel,     "MIX",     1.0,  { "SAG MIX", "混合", "Parallel wet/dry blend solely for the Sag stage.", "Lower to 50% for parallel battery compression.", 1 }, false);
-    setupDial (inputGainSlider,  inputGainLabel,  "IN GAIN", 0.0,  { "INPUT GAIN", "入力利得", "Pre-stage input trim (-12 to +12 dB) before the Sag envelope detector.", "Boost quiet synths/guitars here to make Sag engage harder.", 0 }, false);
-    setupDial (sagAttackSlider,  sagAttackLabel,  "ATTACK",  12.0, { "SAG ATTACK", "立上", "Envelope attack time (2-80 ms) controlling how fast loud hits drag pitch down.", "Fast attack (4-8 ms) grabs drum transients; slower attack swells chords.", 1 }, false);
-    setupDial (sagReleaseSlider, sagReleaseLabel, "RELEASE", 240.0,{ "SAG RELEASE", "復帰", "Battery recovery time (40-800 ms) returning pitch to nominal.", "Set 300-450 ms for lazy dying 4-track battery recovery.", 1 }, false);
-    setupDial (sagPitchSlider,   sagPitchLabel,   "PITCH",   65.0, { "PITCH DEPTH", "音程低下", "Maximum downward Doppler pitch droop in cents (0-150 ct).", "Keep 40-70 ct for subtle warmth, or 110+ ct for broken motor warble.", 1 }, false);
-    setupDial (sagChokeSlider,   sagChokeLabel,   "CHOKE",   0.50, { "CHOKE", "電圧圧縮", "Soft-knee voltage compression and power-starved saturation bite.", "Higher choke glues loud hits while letting quiet tails bloom up.", 1 }, false);
-    setupDial (sagSplitSlider,   sagSplitLabel,   "SPLIT",   180.0,{ "LR4 RAIL SPLIT", "分割周波数", "Phase-coherent 4th-order Linkwitz-Riley crossover (80-500 Hz) for Coupled Power-Rail Starvation.", "Set ~140-220 Hz so kick/sub-bass drives V_rail without detuning the low end.", 1 }, false);
-    setupDial (sagStarveSlider,  sagStarveLabel,  "STARVE",  0.0,  { "CROSS-BAND STARVE", "帯域餓死", "Uses Low-Band RMS current draw to starve ONLY the Upper Band's pitch and bloom Murk's even harmonics.", "Raise to 60-100% on full mixes: kicks make the upper chords sag & bloom while sub stays rock-solid.", 1 }, false);
+    setupDial (sagMixSlider,     sagMixLabel,     "MIX",     1.0,  { "SAG MIX", "STAGE 01", "Parallel wet/dry blend solely for the Sag stage.", "Lower to 50% for parallel battery compression.", 1 }, false);
+    setupDial (inputGainSlider,  inputGainLabel,  "IN GAIN", 0.0,  { "INPUT GAIN", "STAGE 00", "Pre-stage input trim (-12 to +12 dB) before the Sag envelope detector.", "Boost quiet synths/guitars here to make Sag engage harder.", 0 }, false);
+    setupDial (sagAttackSlider,  sagAttackLabel,  "ATTACK",  12.0, { "SAG ATTACK", "STAGE 01", "Envelope attack time (2-80 ms) controlling how fast loud hits drag pitch down.", "Fast attack (4-8 ms) grabs drum transients; slower attack swells chords.", 1 }, false);
+    setupDial (sagReleaseSlider, sagReleaseLabel, "RELEASE", 240.0,{ "SAG RELEASE", "STAGE 01", "Battery recovery time (40-800 ms) returning pitch to nominal.", "Set 300-450 ms for lazy dying 4-track battery recovery.", 1 }, false);
+    setupDial (sagPitchSlider,   sagPitchLabel,   "PITCH",   65.0, { "PITCH DEPTH", "STAGE 01", "Maximum downward Doppler pitch droop in cents (0-150 ct).", "Keep 40-70 ct for subtle warmth, or 110+ ct for broken motor warble.", 1 }, false);
+    setupDial (sagChokeSlider,   sagChokeLabel,   "CHOKE",   0.50, { "CHOKE", "STAGE 01", "Soft-knee voltage compression and power-starved saturation bite.", "Higher choke glues loud hits while letting quiet tails bloom up.", 1 }, false);
+    setupDial (sagSplitSlider,   sagSplitLabel,   "SPLIT",   180.0,{ "LR4 RAIL SPLIT", "STAGE 01", "Phase-coherent 4th-order Linkwitz-Riley crossover (80-500 Hz) for Coupled Power-Rail Starvation.", "Set ~140-220 Hz so kick/sub-bass drives V_rail without detuning the low end.", 1 }, false);
+    setupDial (sagStarveSlider,  sagStarveLabel,  "STARVE",  0.0,  { "CROSS-BAND STARVE", "STAGE 01", "Uses Low-Band RMS current draw to starve ONLY the Upper Band's pitch and bloom Murk's even harmonics.", "Raise to 60-100% on full mixes: kicks make upper chords sag & bloom while sub stays rock-solid.", 1 }, false);
 
-    const InspectorEntry powerInfo { "POWER MODE", "電源方式", "BATTERY: syrupy droop. DIODE GLUE: fast leveling + 60-120 Hz transformer bump. BROWNOUT AC: asymmetric sag.", "Use DIODE GLUE on bass or drums for tight harmonic weight.", 1 };
+    const InspectorEntry powerInfo { "POWER MODE", "STAGE 01", "CLASSIC BATTERY: syrupy droop. DIODE GLUE: fast leveling + 60-120 Hz transformer thump. TUBE BLOOM: warm even-order swell.", "Use DIODE GLUE on bass/drums or TUBE BLOOM for warm harmonic richness.", 1 };
     initDrawerLabel (sagPowerLabel, "POWER", &sagPowerBox, powerInfo);
-    sagPowerBox.addItemList ({ "BATTERY", "DIODE GLUE", "BROWNOUT AC" }, 1);
+    sagPowerBox.addItemList ({ "CLASSIC BATTERY", "DIODE GLUE", "TUBE BLOOM" }, 1);
     addChildComponent (sagPowerBox);
     registerInspector (&sagPowerBox, powerInfo);
 
     // --- Drawer 2: CLOUD (2 rows) ---
-    setupDial (cloudMixSlider,     cloudMixLabel,     "MIX",     1.0,  { "CLOUD MIX", "混合", "Parallel wet/dry blend for the Cloud granular stage.", "Automate for subtle swell-ins without touching main CLOUD depth.", 3 }, false);
-    setupDial (cloudSizeSlider,    cloudSizeLabel,    "SIZE",    260.0,{ "GRAIN SIZE", "粒長", "Duration of each overlapping granular window (60-500 ms).", "Short (80-140 ms) gives choppy micro-loops; long (350+ ms) creates lush pads.", 3 }, false);
-    setupDial (cloudDensitySlider, cloudDensityLabel, "DENSITY", 6.0,  { "DENSITY", "密度", "Number of active simultaneous granular read heads (1 to 6).", "Drop to 2-3 grains with high SCATTER for sparse rhythmic droplets.", 3 }, false);
-    setupDial (cloudSpreadSlider,  cloudSpreadLabel,  "SPREAD",  0.65, { "STEREO SPREAD", "拡がり", "Stereo panning width across the 6 granular taps.", "Push to 100% for wide enveloping halos around a mono lead.", 3 }, false);
-    setupDial (cloudScatterSlider, cloudScatterLabel, "SCATTER", 0.30, { "SCATTER", "散乱", "Randomizes grain start position and timing for asymmetrical rhythmic droplets.", "Pair 60% SCATTER with low SMEAR for broken micro-loop textures.", 3 }, false);
-    setupDial (cloudSmearSlider,   cloudSmearLabel,   "SMEAR",   0.80, { "SMEAR", "窓形状", "Morphs grain envelope from crisp clipped micro-chops (0%) to blurred Hann washes (100%).", "Lower SMEAR on rhythmic synths for percussive granular glitches.", 3 }, false);
-    setupDial (cloudSkipSlider,    cloudSkipLabel,    "SKIP",    0.08, { "SKIP CHANCE", "跳躍", "Probability of BPM-synced 1/16 or 1/8 buffer slips while staying tonally locked.", "Set 25-45% with a custom BPM for rhythmic micro-loop stutters.", 3 }, false);
+    setupDial (cloudMixSlider,     cloudMixLabel,     "MIX",     1.0,  { "CLOUD MIX", "STAGE 03", "Parallel wet/dry blend for the Cloud granular stage.", "Automate for subtle swell-ins without touching main CLOUD depth.", 3 }, false);
+    setupDial (cloudSizeSlider,    cloudSizeLabel,    "SIZE",    260.0,{ "GRAIN SIZE", "STAGE 03", "Duration of each overlapping granular window (60-500 ms).", "Short (80-140 ms) gives choppy micro-loops; long (350+ ms) creates lush pads.", 3 }, false);
+    setupDial (cloudDensitySlider, cloudDensityLabel, "DENSITY", 6.0,  { "DENSITY", "STAGE 03", "Number of active simultaneous granular read heads (1 to 6).", "Drop to 2-3 grains with high SCATTER for sparse rhythmic droplets.", 3 }, false);
+    setupDial (cloudSpreadSlider,  cloudSpreadLabel,  "SPREAD",  0.65, { "STEREO SPREAD", "STAGE 03", "Stereo panning width across the 6 granular taps.", "Push to 100% for wide enveloping halos around a mono lead.", 3 }, false);
+    setupDial (cloudScatterSlider, cloudScatterLabel, "SCATTER", 0.30, { "SCATTER", "STAGE 03", "Randomizes grain start position and timing for asymmetrical rhythmic droplets.", "Pair 60% SCATTER with low SMEAR for broken micro-loop textures.", 3 }, false);
+    setupDial (cloudSmearSlider,   cloudSmearLabel,   "SMEAR",   0.80, { "SMEAR", "STAGE 03", "Morphs grain envelope from crisp clipped micro-chops (0%) to blurred Hann washes (100%).", "Lower SMEAR on rhythmic synths for percussive granular glitches.", 3 }, false);
+    setupDial (cloudSkipSlider,    cloudSkipLabel,    "SKIP",    0.08, { "SKIP CHANCE", "STAGE 03", "Probability of BPM-synced 1/16 or 1/8 buffer slips while staying tonally locked.", "Set 25-45% with a custom BPM for rhythmic micro-loop stutters.", 3 }, false);
 
-    const InspectorEntry intInfo { "INTERVAL LOCK", "音程固定", "Locks grain pitch strictly to consonant musical intervals with smooth motor glide.", "Ignored while MIDI Lock is active with held MIDI notes.", 3 };
+    const InspectorEntry intInfo { "INTERVAL LOCK", "STAGE 03", "Locks grain pitch strictly to consonant musical intervals with smooth motor glide.", "Ignored while MIDI Lock is active with held MIDI notes.", 3 };
     initDrawerLabel (cloudIntervalLabel, "INTERVAL", &cloudIntervalBox, intInfo);
     cloudIntervalBox.addItemList ({ "Unison", "Octaves +/-12", "Fifth +7", "Oct + Fifth" }, 1);
     addChildComponent (cloudIntervalBox);
     registerInspector (&cloudIntervalBox, intInfo);
 
-    const InspectorEntry engInfo { "ENGINE MODE", "機関方式", "CLOUD: forward granular halo. REVERSE: backwards shimmer swells. RESONATE: Thiran allpass comb resonator.", "In RESONATE + MIDI Lock, transients ring out as the exact held MIDI chord.", 3 };
+    const InspectorEntry engInfo { "ENGINE MODE", "STAGE 03", "CLASSIC CLOUD: forward halo. REVERSE SWELL: backwards ambient swells. RESONATE: Thiran allpass comb resonator.", "In RESONATE + MIDI Lock, transients ring out as the exact held MIDI chord.", 3 };
     initDrawerLabel (cloudEngineLabel, "ENGINE", &cloudEngineBox, engInfo);
-    cloudEngineBox.addItemList ({ "CLOUD", "REVERSE", "RESONATE" }, 1);
+    cloudEngineBox.addItemList ({ "CLASSIC CLOUD", "REVERSE SWELL", "RESONATE" }, 1);
     addChildComponent (cloudEngineBox);
     registerInspector (&cloudEngineBox, engInfo);
 
-    const InspectorEntry bitInfo { "BIT-DEPTH TONE", "量子化", "CLEAN 24: full-resolution buffer. VINTAGE 10: subtle H910-style 10-bit quantization/aliasing.", "VINTAGE 10 adds crystalline early-digital grit to octave-up shimmer.", 3 };
+    const InspectorEntry bitInfo { "BIT-DEPTH TONE", "STAGE 03", "CLEAN 24: full-resolution buffer. VINTAGE 10: subtle H910-style 10-bit quantization/aliasing.", "VINTAGE 10 adds crystalline early-digital grit to octave-up shimmer.", 3 };
     initDrawerLabel (cloudBitLabel, "TONE", &cloudBitBox, bitInfo);
     cloudBitBox.addItemList ({ "CLEAN 24", "VINTAGE 10" }, 1);
     addChildComponent (cloudBitBox);
@@ -593,52 +654,62 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
 
     cloudMidiLockButton.setClickingTogglesState (true);
     addChildComponent (cloudMidiLockButton);
-    registerInspector (&cloudMidiLockButton, { "MIDI LOCK", "MIDI同調", "Sympathetic 6-voice MIDI pool: tunes RESONATE combs (D=fs/f_midi) or CLOUD grain rates (relative to C3) to held chords.", "Route a MIDI track to VOLTAGE BLOOM in Ableton and hold chords while drums or guitar play.", 3 });
+    registerInspector (&cloudMidiLockButton, { "MIDI LOCK", "STAGE 03", "Sympathetic 6-voice MIDI pool: tunes RESONATE combs (D=fs/f_midi) or CLOUD grain rates (relative to C3) to held chords.", "Route a MIDI track to VOLTAGE BLOOM in Ableton and hold chords while drums or guitar play.", 3 });
 
     cloudFreezeButton.setClickingTogglesState (true);
     addChildComponent (cloudFreezeButton);
-    registerInspector (&cloudFreezeButton, { "FREEZE", "凍結", "Halts recording into the 1.0s buffer so the captured chord loops endlessly.", "Tip: click directly on the horizontal tape ribbon in the LCD to toggle FREEZE anytime.", 3 });
+    registerInspector (&cloudFreezeButton, { "FREEZE", "STAGE 03", "Halts recording into the 1.0s buffer so the captured chord loops endlessly.", "Tip: click directly on the horizontal tape ribbon in the LCD to toggle FREEZE anytime.", 3 });
 
     // --- Drawer 3: DRIFT ---
-    setupDial (driftMixSlider,          driftMixLabel,          "MIX",     1.0,  { "DRIFT MIX", "混合", "Parallel wet/dry blend for tape Drift & DIM BBD stage.", "At 50% it creates a subtle vintage tape flanging/chorus sheen.", 4 }, false);
-    setupDial (driftWowRateSlider,      driftWowRateLabel,      "WOW HZ",  0.34, { "WOW RATE", "ワウ速度", "Slow capstan pitch drift rate (0.05-2.0 Hz).", "Keep 0.2-0.4 Hz for hypnotic lazy tape sway.", 4 }, false);
-    setupDial (driftWowDepthSlider,     driftWowDepthLabel,     "WOW AMT", 0.75, { "WOW DEPTH", "ワウ深度", "Intensity of slow sine wow and 2-pole filtered random walk.", "Combine with high PHASE for deep stereo pitch drift.", 4 }, false);
-    setupDial (driftFlutterRateSlider,  driftFlutterRateLabel,  "FLT HZ",  3.15, { "FLUTTER RATE", "フラッタ速度", "Faster motor vibration rate (1.5-10.0 Hz).", "5-7 Hz evokes worn cassette pinch rollers.", 4 }, false);
-    setupDial (driftFlutterDepthSlider, driftFlutterDepthLabel, "FLT AMT", 0.30, { "FLUTTER DEPTH", "フラッタ深度", "Intensity of high-rate tape flutter.", "Keep subtle (20-35%) on sustained pads to avoid seasickness.", 4 }, false);
-    setupDial (driftPhaseSlider,        driftPhaseLabel,        "PHASE",   60.0, { "PHASE OFFSET", "位相差", "Decouples Left/Right wow & flutter LFO phases (0-180 deg).", "120-180 deg makes stereo guitars breathe and swim apart.", 4 }, false);
+    setupDial (driftMixSlider,          driftMixLabel,          "MIX",     1.0,  { "DRIFT MIX", "STAGE 04", "Parallel wet/dry blend for tape Drift & DIM BBD stage.", "At 50% it creates a subtle vintage tape flanging/chorus sheen.", 4 }, false);
+    setupDial (driftWowRateSlider,      driftWowRateLabel,      "WOW HZ",  0.34, { "WOW RATE", "STAGE 04", "Slow capstan pitch drift rate (0.05-2.0 Hz).", "Keep 0.2-0.4 Hz for hypnotic lazy tape sway.", 4 }, false);
+    setupDial (driftWowDepthSlider,     driftWowDepthLabel,     "WOW AMT", 0.75, { "WOW DEPTH", "STAGE 04", "Intensity of slow sine wow and 2-pole filtered random walk.", "Combine with high PHASE for deep stereo pitch drift.", 4 }, false);
+    setupDial (driftFlutterRateSlider,  driftFlutterRateLabel,  "FLT HZ",  3.15, { "FLUTTER RATE", "STAGE 04", "Faster motor vibration rate (1.5-10.0 Hz).", "5-7 Hz evokes worn cassette pinch rollers.", 4 }, false);
+    setupDial (driftFlutterDepthSlider, driftFlutterDepthLabel, "FLT AMT", 0.30, { "FLUTTER DEPTH", "STAGE 04", "Intensity of high-rate tape flutter.", "Keep subtle (20-35%) on sustained pads to avoid seasickness.", 4 }, false);
+    setupDial (driftPhaseSlider,        driftPhaseLabel,        "PHASE",   60.0, { "PHASE OFFSET", "STAGE 04", "Decouples Left/Right wow & flutter LFO phases (0-180 deg).", "120-180 deg makes stereo guitars breathe and swim apart.", 4 }, false);
 
-    const InspectorEntry dimInfo { "DIM MODE", "立体拡張", "Dual opposite-phase modulated 2-6 ms BBD delay lines (Dimension-D / Juno chorus widening).", "Mode I adds subtle width; Mode II blooms wide stereo dimension.", 4 };
+    const InspectorEntry dimInfo { "DIM MODE", "STAGE 04", "Dual opposite-phase modulated 2-6 ms BBD delay lines (Dimension-D / Juno chorus widening).", "Mode I adds subtle width; Mode II blooms wide stereo dimension & widens LCD flower sway.", 4 };
     initDrawerLabel (driftDimLabel, "DIM BBD", &driftDimBox, dimInfo);
     driftDimBox.addItemList ({ "OFF", "I", "II" }, 1);
     addChildComponent (driftDimBox);
     registerInspector (&driftDimBox, dimInfo);
 
     // --- Drawer 4: MURK ---
-    setupDial (murkMixSlider,      murkMixLabel,      "MIX",     1.0,    { "MURK MIX", "混合", "Parallel wet/dry blend for tape saturation, Bias, Wear & LPF.", "Blend at 65% to retain crisp high-end air alongside dark tape body.", 5 }, false);
-    setupDial (murkCutoffSlider,   murkCutoffLabel,   "CUTOFF",  12000.0,{ "LPF CUTOFF", "遮断周波数", "Upper frequency ceiling for the dark resonant 2-pole low-pass filter.", "Automate downward during transitions for submerged underwater builds.", 5 }, false);
-    setupDial (murkResSlider,      murkResLabel,      "RES Q",   0.85,   { "RESONANCE Q", "共鳴", "Filter peak emphasis at the low-pass cutoff corner.", "1.2-1.8 Q gives a warm vocal hollowness on Rhodes and guitar.", 5 }, false);
-    setupDial (murkDriveSlider,    murkDriveLabel,    "DRIVE",   0.55,   { "TAPE DRIVE", "飽和量", "Asymmetric tanh tape saturation drive.", "Pair high DRIVE with over-biased TAPE BIAS for syrupy compression.", 5 }, false);
-    setupDial (murkGritSlider,     murkGritLabel,     "GRIT",    0.35,   { "HIGH-SHELF GRIT", "粒子感", "Subtle upper-band (>2.6 kHz) sample-and-hold aliasing sheen.", "Adds dusty sampler texture without any hiss floor.", 5 }, false);
-    setupDial (murkLrOffsetSlider, murkLrOffsetLabel, "L/R OFF", 0.50,   { "L/R OFFSET", "左右誤差", "Analog component tolerance offset between Left and Right filter/drift circuits.", "50% gives natural ±3% vintage stereo spread without chorus.", 5 }, false);
-    setupDial (murkBiasSlider,     murkBiasLabel,     "BIAS",    0.50,   { "TAPE BIAS", "バイアス", "Pre/de-emphasis around tape saturation: <40% under-biased crispy, >65% over-biased thick/dark.", "Under-bias wakes up dull stems; over-bias tames harsh transients.", 5 }, false);
-    setupDial (murkWearSlider,     murkWearLabel,     "WEAR",    0.15,   { "TAPE WEAR", "劣化", "Dynamic high-frequency roll-off and subtle oxide dropout dips (zero noise floor).", "25-45% gives aged cassette fragility while staying dead-silent between notes.", 5 }, false);
+    setupDial (murkMixSlider,      murkMixLabel,      "MIX",     1.0,    { "MURK MIX", "STAGE 05", "Parallel wet/dry blend for tape saturation, Bias, Wear & LPF.", "Blend at 65% to retain crisp high-end air alongside dark tape body.", 5 }, false);
+    setupDial (murkCutoffSlider,   murkCutoffLabel,   "CUTOFF",  12000.0,{ "LPF CUTOFF", "STAGE 05", "Upper frequency ceiling for the dark resonant low-pass filter.", "Automate downward during transitions for submerged underwater builds.", 5 }, false);
+    setupDial (murkResSlider,      murkResLabel,      "RES Q",   0.85,   { "RESONANCE Q", "STAGE 05", "Filter peak emphasis at the low-pass cutoff corner.", "1.2-1.8 Q gives a warm vocal hollowness on Rhodes and guitar.", 5 }, false);
+    setupDial (murkDriveSlider,    murkDriveLabel,    "DRIVE",   0.55,   { "TAPE DRIVE", "STAGE 05", "Asymmetric tanh tape saturation drive.", "Pair high DRIVE with over-biased TAPE BIAS for syrupy compression.", 5 }, false);
+    setupDial (murkGritSlider,     murkGritLabel,     "GRIT",    0.35,   { "HIGH-SHELF GRIT", "STAGE 05", "Subtle upper-band (>2.6 kHz) sample-and-hold aliasing sheen.", "Adds dusty sampler texture without any hiss floor.", 5 }, false);
+    setupDial (murkLrOffsetSlider, murkLrOffsetLabel, "L/R OFF", 0.50,   { "L/R OFFSET", "STAGE 05", "Analog component tolerance offset between Left and Right filter/drift circuits.", "50% gives natural ±3% vintage stereo spread without chorus.", 5 }, false);
+    setupDial (murkBiasSlider,     murkBiasLabel,     "BIAS",    0.50,   { "TAPE BIAS", "STAGE 05", "Pre/de-emphasis around tape saturation: <40% under-biased crispy, >65% over-biased thick/dark.", "Under-bias wakes up dull stems; over-bias tames harsh transients.", 5 }, false);
+    setupDial (murkWearSlider,     murkWearLabel,     "WEAR",    0.00,   { "TAPE WEAR", "STAGE 05", "Dynamic high-frequency roll-off and subtle oxide dropout dips (zero noise floor).", "Raises reactive tape cracks on the LCD; 0% wear keeps tape pristine.", 5 }, false);
+
+    const InspectorEntry slopeInfo { "FILTER SLOPE", "STAGE 05", "Switches Murk low-pass filter between classic 12 dB/oct SVF and steep 24 dB/oct resonant ladder.", "Use 24 dB/oct for deep dark synth-style filter sweeps.", 5 };
+    initDrawerLabel (murkSlopeLabel, "SLOPE", &murkSlopeBox, slopeInfo);
+    murkSlopeBox.addItemList ({ "12 dB", "24 dB" }, 1);
+    addChildComponent (murkSlopeBox);
+    registerInspector (&murkSlopeBox, slopeInfo);
 
     // --- Drawer 5: FEEDBACK & PRINT-THROUGH PRE-ECHO ---
-    setupDial (fbMixSlider,        fbMixLabel,        "MIX",      1.0,    { "FEEDBACK MIX", "混合", "Parallel wet/dry blend for the feedback loop return.", "Modulate to throw dub-like haze swells on snare hits.", 6 }, false);
-    setupDial (fbDelaySlider,      fbDelayLabel,      "DELAY",    210.0,  { "TAP DELAY", "遅延", "Feedback loop delay tap offset (10-800 ms).", "Short (30-80 ms) creates metallic rooms; 200-350 ms gives warm tape echoes.", 6 }, false);
-    setupDial (fbAmountSlider,     fbAmountLabel,     "AMOUNT",   0.24,   { "FBK AMOUNT", "帰還量", "Regeneration amount (synced with main [ FBK ] dial).", "Safe soft saturation inside the loop keeps high feedback musical.", 6 }, false);
-    setupDial (fbHpfSlider,        fbHpfLabel,        "HPF",      180.0,  { "LOOP HPF", "低域遮断", "High-pass filter (60-800 Hz) inside the feedback loop only.", "Raise to 300-500 Hz so low-end mud never builds up in long tails.", 6 }, false);
-    setupDial (fbLpfSlider,        fbLpfLabel,        "LPF",      3800.0, { "LOOP LPF", "高域遮断", "Low-pass filter (1.2-12 kHz) inside the feedback loop only.", "Lower to 2.2-3.5 kHz so each repeat dissolves into dark midrange haze.", 6 }, false);
-    setupDial (preEchoBleedSlider, preEchoBleedLabel, "PRE-BLEED",0.0,    { "PRE-ECHO BLEED", "磁気転写", "Magnetic Print-Through: smears sharp transients through a 1.8 kHz LPF + 3 allpass diffusers BEFORE the main hit.", "Switch header TRK -> MIX (120ms lookahead) to activate lookahead pre-echo.", 6 }, false);
-    setupDial (preEchoTimeSlider,  preEchoTimeLabel,  "PRE-TIME", 75.0,   { "PRE-ECHO TIME", "先行時間", "How early (30-120 ms) the smeared magnetic print-through ghost arrives ahead of the main transient.", "65-95 ms creates classic vintage reel-to-reel pre-echo on vocals and snares.", 6 }, false);
+    setupDial (fbMixSlider,        fbMixLabel,        "MIX",      1.0,    { "FEEDBACK MIX", "STAGE 06", "Parallel wet/dry blend for the feedback loop return.", "Modulate to throw dub-like haze swells on snare hits.", 6 }, false);
+    setupDial (fbDelaySlider,      fbDelayLabel,      "DELAY",    210.0,  { "TAP DELAY", "STAGE 06", "Feedback loop delay tap offset (10-800 ms).", "Short (30-80 ms) creates metallic rooms; 200-350 ms gives warm tape echoes.", 6 }, false);
+    setupDial (fbAmountSlider,     fbAmountLabel,     "AMOUNT",   0.24,   { "FBK AMOUNT", "STAGE 06", "Regeneration amount (synced with main FBK dial).", "Safe soft saturation inside the loop keeps high feedback musical.", 6 }, false);
+    setupDial (fbHpfSlider,        fbHpfLabel,        "HPF",      180.0,  { "LOOP HPF", "STAGE 06", "High-pass filter (60-800 Hz) inside the feedback loop only.", "Raise to 300-500 Hz so low-end mud never builds up in long tails.", 6 }, false);
+    setupDial (fbLpfSlider,        fbLpfLabel,        "LPF",      3800.0, { "LOOP LPF", "STAGE 06", "Low-pass filter (1.2-12 kHz) inside the feedback loop only.", "Lower to 2.2-3.5 kHz so each repeat dissolves into dark midrange haze.", 6 }, false);
+    setupDial (preEchoBleedSlider, preEchoBleedLabel, "PRE-BLEED",0.0,    { "PRE-ECHO BLEED", "STAGE 06", "Magnetic Print-Through: smears sharp transients through a 1.8 kHz LPF + 3 allpass diffusers BEFORE the main hit.", "Switch header TRK -> MIX (120ms lookahead) to activate lookahead pre-echo.", 6 }, false);
+    setupDial (preEchoTimeSlider,  preEchoTimeLabel,  "PRE-TIME", 75.0,   { "PRE-ECHO TIME", "STAGE 06", "How early (30-120 ms) the smeared magnetic print-through ghost arrives ahead of the main transient.", "65-95 ms creates classic vintage reel-to-reel pre-echo on vocals and snares.", 6 }, false);
+
+    fbPingPongButton.setClickingTogglesState (true);
+    addChildComponent (fbPingPongButton);
+    registerInspector (&fbPingPongButton, { "PING-PONG", "STAGE 06", "Alternates feedback delay taps Left <-> Right for wide Tape-201 style stereo echoes.", "Great on guitars and plucked synths with HPF ~240 Hz and LPF ~3.5 kHz.", 6 });
 
     // --- Drawer 6: HALF-TIME, BRAKE & VINYL SCRATCH ---
-    setupDial (halfTimeMixSlider,    halfTimeMixLabel,    "MIX",    1.0,   { "HALF-TIME MIX", "混合", "Parallel wet/dry blend for the Varispeed stage.", "At 50% it layers an octave-down shadow under the original track.", 2 }, false);
-    setupDial (halfTimeWindowSlider, halfTimeWindowLabel, "WINDOW", 400.0, { "CROSSFADE WIN", "窓長", "Dual-head Hann crossfade length (80-600 ms).", "Longer windows (400+ ms) preserve phrases; short windows chop rhythmically.", 2 }, false);
-    setupDial (glideTimeSlider,      glideTimeLabel,      "GLIDE",  240.0, { "GLIDE TIME", "滑走時間", "Exponential motor slew on Half-Time switches and Cloud Interval changes.", "Set 350-600 ms for dramatic cassette motor speed ramps.", 2 }, false);
-    setupDial (reelMassSlider,       reelMassLabel,       "MASS",   0.45,  { "REEL MASS", "慣性質量", "Physical flywheel inertia governing Reel Brake stop/start coasting time.", "High MASS (75%+) creates slow, heavy tape-stop coasts when BRAKE fires.", 2 }, false);
+    setupDial (halfTimeMixSlider,    halfTimeMixLabel,    "MIX",    1.0,   { "HALF-TIME MIX", "STAGE 02", "Parallel wet/dry blend for the Varispeed stage.", "At 50% it layers an octave-down shadow under the original track.", 2 }, false);
+    setupDial (halfTimeWindowSlider, halfTimeWindowLabel, "WINDOW", 400.0, { "CROSSFADE WIN", "STAGE 02", "Dual-head Hann crossfade length (80-600 ms).", "Longer windows (400+ ms) preserve phrases; short windows chop rhythmically.", 2 }, false);
+    setupDial (glideTimeSlider,      glideTimeLabel,      "GLIDE",  240.0, { "GLIDE TIME", "STAGE 02", "Exponential motor slew on Half-Time switches and Cloud Interval changes.", "Set 350-600 ms for dramatic cassette motor speed ramps.", 2 }, false);
+    setupDial (reelMassSlider,       reelMassLabel,       "MASS",   0.00,  { "REEL MASS", "STAGE 02", "Physical flywheel inertia governing Reel Brake stop/start coasting time (0% = pure Glide).", "Raise to 70%+ for slow, heavy tape-stop coasts when BRAKE fires.", 2 }, false);
 
-    const InspectorEntry ratioInfo { "SPEED RATIO", "変速比", "Selects 0.5x (-12 st), 0.75x (-5 st), or 0.25x (-24 st) varispeed.", "0.75x creates lush fourth-down chords on pads and guitars.", 2 };
+    const InspectorEntry ratioInfo { "SPEED RATIO", "STAGE 02", "Selects 0.5x (-12 st), 0.75x (-5 st), or 0.25x (-24 st) varispeed.", "0.75x creates lush fourth-down chords on pads and guitars.", 2 };
     initDrawerLabel (halfTimeRatioLabel, "RATIO", &halfTimeRatioBox, ratioInfo);
     halfTimeRatioBox.addItemList ({ "0.5x", "0.75x", "0.25x" }, 1);
     addChildComponent (halfTimeRatioBox);
@@ -646,23 +717,23 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
 
     halfTimeReverseButton.setClickingTogglesState (true);
     addChildComponent (halfTimeReverseButton);
-    registerInspector (&halfTimeReverseButton, { "REVERSE", "逆再生", "Flips Varispeed read heads backward through the circular buffer.", "The LCD reels physically reverse direction when latched.", 2 });
+    registerInspector (&halfTimeReverseButton, { "REVERSE", "STAGE 02", "Flips Varispeed read heads backward through the circular buffer.", "The LCD reels physically reverse direction when latched.", 2 });
 
     reelBrakeButton.setClickingTogglesState (true);
     addChildComponent (reelBrakeButton);
-    registerInspector (&reelBrakeButton, { "REEL BRAKE", "停止制動", "Engages physical tape-stop coasting to 0.0x governed by Reel Mass.", "Automate reelBrake in Ableton right before a drop for an on-command tape stop.", 2 });
+    registerInspector (&reelBrakeButton, { "REEL BRAKE", "STAGE 02", "Engages physical tape-stop coasting to 0.0x governed by Reel Mass.", "Automate reelBrake in Ableton right before a drop for an on-command tape stop.", 2 });
 
-    setupDial (scratchMixSlider,   scratchMixLabel,   "SCR MIX", 1.0,   { "SCRATCH MIX", "混合", "Parallel wet/dry blend for Vinyl Scratch.", "Keep 100% for full tape-jerk cuts or 50% for ghosted doubles.", 2 }, false);
-    setupDial (scratchRateSlider,  scratchRateLabel,  "RATE",    1.5,   { "SCRATCH RATE", "速度", "Free-running scrub velocity (Hz) used when SYNC is set to Free (Hz).", "Switch SYNC to 1/8 or 1/16 to lock rate to your BPM instead.", 2 }, false);
-    setupDial (scratchDepthSlider, scratchDepthLabel, "DEPTH",   120.0, { "SCRATCH DEPTH", "深さ", "Circular buffer slice length (20-250 ms) scrubbed during Scratch.", "Short (40-80 ms) gives tight turntable chirps; 180+ ms gives deep rewinds.", 2 }, false);
+    setupDial (scratchMixSlider,   scratchMixLabel,   "SCR MIX", 1.0,   { "SCRATCH MIX", "STAGE 02", "Parallel wet/dry blend for Vinyl Scratch.", "Keep 100% for full tape-jerk cuts or 50% for ghosted doubles.", 2 }, false);
+    setupDial (scratchRateSlider,  scratchRateLabel,  "RATE",    1.5,   { "SCRATCH RATE", "STAGE 02", "Free-running scrub velocity (Hz) used when SYNC is set to Free (Hz).", "Switch SYNC to 1/8 or 1/16 to lock rate to your BPM instead.", 2 }, false);
+    setupDial (scratchDepthSlider, scratchDepthLabel, "DEPTH",   120.0, { "SCRATCH DEPTH", "STAGE 02", "Circular buffer slice length (20-250 ms) scrubbed during Scratch.", "Short (40-80 ms) gives tight turntable chirps; 180+ ms gives deep rewinds.", 2 }, false);
 
-    const InspectorEntry patInfo { "SCRATCH PATTERN", "軌跡", "Scrub curve fired by automation scratchTrigger: Rewind Dip, Baby Scratch, or Drag Stop.", "Draw a short automation gate on scratchTrigger in Ableton to fire on the beat.", 2 };
+    const InspectorEntry patInfo { "SCRATCH PATTERN", "STAGE 02", "Scrub curve fired by automation scratchTrigger: Rewind Dip, Baby Scratch, or Drag Stop.", "Draw a short automation gate on scratchTrigger in Ableton to fire on the beat.", 2 };
     initDrawerLabel (scratchPatternLabel, "PATTERN", &scratchPatternBox, patInfo);
     scratchPatternBox.addItemList ({ "Rewind Dip", "Baby Scratch", "Drag Stop" }, 1);
     addChildComponent (scratchPatternBox);
     registerInspector (&scratchPatternBox, patInfo);
 
-    const InspectorEntry syncInfo { "SCRATCH SYNC", "拍同期", "Locks scratch pattern cycle to note divisions of your header BPM or Free Hz.", "1/8 and 1/16 lock tight to Ableton drum grooves.", 2 };
+    const InspectorEntry syncInfo { "SCRATCH SYNC", "STAGE 02", "Locks scratch pattern cycle to note divisions of your header BPM or Free Hz.", "1/8 and 1/16 lock tight to Ableton drum grooves.", 2 };
     initDrawerLabel (scratchSyncLabel, "SYNC", &scratchSyncBox, syncInfo);
     scratchSyncBox.addItemList ({ "Free (Hz)", "1/2", "1/4", "1/8", "1/16", "1/8T" }, 1);
     addChildComponent (scratchSyncBox);
@@ -722,8 +793,9 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
     murkDriveAttach    = std::make_unique<SliderAttach> (apvts, "murkDrive",     murkDriveSlider);
     murkGritAttach     = std::make_unique<SliderAttach> (apvts, "murkGrit",      murkGritSlider);
     murkLrOffsetAttach = std::make_unique<SliderAttach> (apvts, "murkLrOffset",  murkLrOffsetSlider);
-    murkBiasAttach     = std::make_unique<SliderAttach> (apvts, "murkTapeBias",  murkBiasSlider);
-    murkWearAttach     = std::make_unique<SliderAttach> (apvts, "murkTapeWear",  murkWearSlider);
+    murkBiasAttach     = std::make_unique<SliderAttach> (apvts, "murkTapeBias",    murkBiasSlider);
+    murkWearAttach     = std::make_unique<SliderAttach> (apvts, "murkTapeWear",    murkWearSlider);
+    murkSlopeAttach    = std::make_unique<ComboAttach>  (apvts, "murkFilterSlope", murkSlopeBox);
 
     fbMixAttach        = std::make_unique<SliderAttach> (apvts, "fbMix",        fbMixSlider);
     fbDelayAttach      = std::make_unique<SliderAttach> (apvts, "fbDelay",      fbDelaySlider);
@@ -732,6 +804,7 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
     fbLpfAttach        = std::make_unique<SliderAttach> (apvts, "fbLpf",        fbLpfSlider);
     preEchoBleedAttach = std::make_unique<SliderAttach> (apvts, "preEchoBleed", preEchoBleedSlider);
     preEchoTimeAttach  = std::make_unique<SliderAttach> (apvts, "preEchoTime",  preEchoTimeSlider);
+    fbPingPongAttach   = std::make_unique<ButtonAttach> (apvts, "fbPingPong",   fbPingPongButton);
 
     halfTimeMixAttach     = std::make_unique<SliderAttach> (apvts, "halfTimeMix",     halfTimeMixSlider);
     halfTimeRatioAttach   = std::make_unique<ComboAttach>  (apvts, "halfTimeRatio",   halfTimeRatioBox);
@@ -1050,6 +1123,7 @@ void VoltageBloomContent::updateDrawerVisibility()
     murkLrOffsetSlider.setVisible (showMurk); murkLrOffsetLabel.setVisible (showMurk);
     murkBiasSlider.setVisible (showMurk);     murkBiasLabel.setVisible (showMurk);
     murkWearSlider.setVisible (showMurk);     murkWearLabel.setVisible (showMurk);
+    murkSlopeBox.setVisible (showMurk);       murkSlopeLabel.setVisible (showMurk);
 
     fbMixSlider.setVisible (showFb);        fbMixLabel.setVisible (showFb);
     fbDelaySlider.setVisible (showFb);      fbDelayLabel.setVisible (showFb);
@@ -1058,6 +1132,7 @@ void VoltageBloomContent::updateDrawerVisibility()
     fbLpfSlider.setVisible (showFb);        fbLpfLabel.setVisible (showFb);
     preEchoBleedSlider.setVisible (showFb); preEchoBleedLabel.setVisible (showFb);
     preEchoTimeSlider.setVisible (showFb);  preEchoTimeLabel.setVisible (showFb);
+    fbPingPongButton.setVisible (showFb);
 
     halfTimeMixSlider.setVisible (showHt);    halfTimeMixLabel.setVisible (showHt);
     halfTimeRatioBox.setVisible (showHt);     halfTimeRatioLabel.setVisible (showHt);
@@ -1192,14 +1267,14 @@ juce::Colour VoltageBloomContent::getModuleLedColour (ActiveDrawer drawer) const
         {
             if (murkMixSlider.getValue() < 0.01 || murkSlider.getValue() < 0.01)
                 return vbloom::kBorderMid;
-            if (murkWearSlider.getValue() > 0.25 || std::abs (murkBiasSlider.getValue() - 0.5) > 0.15)
+            if (murkWearSlider.getValue() > 0.02 || std::abs (murkBiasSlider.getValue() - 0.5) > 0.08 || murkSlopeBox.getSelectedId() > 1)
                 return vbloom::kSunlitGold;
             return vbloom::kSpringGreen;
         }
         case ActiveDrawer::Feedback:
         {
             const bool preOn = (latencyModeBtn.getToggleState() && preEchoBleedSlider.getValue() > 0.02);
-            if (preOn)
+            if (preOn || fbPingPongButton.getToggleState())
                 return vbloom::kSunlitGold;
             if (fbMixSlider.getValue() < 0.01 || feedbackSlider.getValue() < 0.01)
                 return vbloom::kBorderMid;
@@ -1299,6 +1374,14 @@ void VoltageBloomContent::timerCallback()
     freezeShimmerPhase += 0.14f;
     if (freezeShimmerPhase >= kTwoPi) freezeShimmerPhase -= kTwoPi;
 
+    // Update flower sway (pauses mid-sway when FREEZE is latched; widens with DIM I/II)
+    if (! freezeOn)
+    {
+        const float dimBoost = (driftDimBox.getSelectedId() > 1) ? 1.65f : 1.0f;
+        const float targetSway = smoothedDriftX * (0.25f + static_cast<float> (driftSlider.getValue()) * 0.75f) * dimBoost;
+        flowerSwayState = flowerSwayState * 0.80f + targetSway * 0.20f;
+    }
+
     for (size_t i = 0; i < sagcloud::ScopeTelemetry::kNumGrains; ++i)
     {
         grainPos[i] = tel.grainPos[i].load (std::memory_order_relaxed);
@@ -1377,7 +1460,7 @@ void VoltageBloomContent::resized()
     {
         const int cx = snap2 (deckX + col * colW + colW / 2);
         s.setBounds (cx - smallDial / 2, row2Y, smallDial, smallDial);
-        l.setBounds (cx - 42, row2Y + smallDial, 84, 14);
+        l.setBounds (cx - 64, row2Y + smallDial, 128, 15);
     };
 
     placeUtilityDial (0, mixSlider,      mixLabel);
@@ -1480,16 +1563,22 @@ void VoltageBloomContent::resized()
         driftDimLabel.setBounds (cx - 40, dYMid + dDial, 80, 13);
     }
 
-    // Drawer 4: MURK (2 rows of 4)
+    // Drawer 4: MURK (Row 1: 4 dials; Row 2: 4 dials + Filter Slope)
     placeRowDial (dY1, 0, 4, murkMixSlider,      murkMixLabel);
     placeRowDial (dY1, 1, 4, murkCutoffSlider,   murkCutoffLabel);
     placeRowDial (dY1, 2, 4, murkResSlider,      murkResLabel);
     placeRowDial (dY1, 3, 4, murkDriveSlider,    murkDriveLabel);
 
-    placeRowDial (dY2, 0, 4, murkGritSlider,     murkGritLabel);
-    placeRowDial (dY2, 1, 4, murkLrOffsetSlider, murkLrOffsetLabel);
-    placeRowDial (dY2, 2, 4, murkBiasSlider,     murkBiasLabel);
-    placeRowDial (dY2, 3, 4, murkWearSlider,     murkWearLabel);
+    placeRowDial (dY2, 0, 5, murkGritSlider,     murkGritLabel);
+    placeRowDial (dY2, 1, 5, murkLrOffsetSlider, murkLrOffsetLabel);
+    placeRowDial (dY2, 2, 5, murkBiasSlider,     murkBiasLabel);
+    placeRowDial (dY2, 3, 5, murkWearSlider,     murkWearLabel);
+    {
+        const int slotW = dW / 5;
+        const int c4 = snap2 (dX + 4 * slotW + slotW / 2);
+        murkSlopeBox.setBounds   (c4 - 44, dY2 + 12, 88, 24);
+        murkSlopeLabel.setBounds (c4 - 40, dY2 + dDial, 80, 13);
+    }
 
     // Drawer 5: FEEDBACK & PRINT-THROUGH PRE-ECHO (2 rows)
     placeRowDial (dY1, 0, 5, fbMixSlider,    fbMixLabel);
@@ -1498,8 +1587,13 @@ void VoltageBloomContent::resized()
     placeRowDial (dY1, 3, 5, fbHpfSlider,    fbHpfLabel);
     placeRowDial (dY1, 4, 5, fbLpfSlider,    fbLpfLabel);
 
-    placeRowDial (dY2, 1, 4, preEchoBleedSlider, preEchoBleedLabel);
-    placeRowDial (dY2, 2, 4, preEchoTimeSlider,  preEchoTimeLabel);
+    placeRowDial (dY2, 0, 3, preEchoBleedSlider, preEchoBleedLabel);
+    placeRowDial (dY2, 1, 3, preEchoTimeSlider,  preEchoTimeLabel);
+    {
+        const int slotW = dW / 3;
+        const int c2 = snap2 (dX + 2 * slotW + slotW / 2);
+        fbPingPongButton.setBounds (c2 - 52, dY2 + 10, 104, 28);
+    }
 
     // Drawer 6: HALF-TIME, BRAKE & VINYL SCRATCH (2 rows)
     placeRowDial (dY1, 0, 7, halfTimeMixSlider, halfTimeMixLabel);
@@ -1704,6 +1798,72 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
         setPixel (headCenterCol, headRow - 2, spark);
     }
 
+    // --- 1b. Swaying Pixel Wildflowers (under the tape ribbon) ---
+    // 4 minimalist stalks (6-10 virtual px tall), #98BB6C stems, #E6C384 / #DCD7BA petals.
+    // Sway follows DRIFT LFO (wider with DIM I/II), droop slightly on SAG peaks, pause on FREEZE.
+    static constexpr int kFlowerCols[4]    = { 28, 50, 84, 108 };
+    static constexpr int kFlowerHeights[4] = { 7, 9, 8, 6 };
+    const int groundRow = rows - 2;
+    const int sagDroopPx = juce::roundToInt (smoothedSagVisual * 2.0f);
+
+    for (int f = 0; f < 4; ++f)
+    {
+        const int baseCol = kFlowerCols[f];
+        const int h = std::max (4, kFlowerHeights[f] - sagDroopPx);
+        const float phaseOff = static_cast<float> (f) * 0.45f;
+        const float swayPx = (flowerSwayState * 3.2f) + std::sin (phaseOff) * flowerSwayState * 0.8f;
+
+        int tipCol = baseCol;
+        int tipRow = groundRow - h;
+        for (int s = 0; s < h; ++s)
+        {
+            const float frac = static_cast<float> (s) / static_cast<float> (std::max (1, h - 1));
+            const int sc = baseCol + juce::roundToInt (swayPx * frac * frac);
+            const int sr = groundRow - s;
+            setPixel (sc, sr, vbloom::kSpringGreen.withAlpha (0.85f));
+            if (s == h - 1)
+            {
+                tipCol = sc;
+                tipRow = sr;
+            }
+        }
+
+        // Minimalist pixel blossom (petals in #E6C384 sunlit gold / #DCD7BA parchment)
+        const juce::Colour petalCol = (f % 2 == 0) ? vbloom::kSunlitGold : vbloom::kScreenText;
+        setPixel (tipCol,     tipRow - 1, petalCol);
+        setPixel (tipCol - 1, tipRow,     petalCol);
+        setPixel (tipCol + 1, tipRow,     petalCol);
+        setPixel (tipCol,     tipRow,     vbloom::kSunlitGold);
+    }
+
+    // --- 1c. Reactive Tape Cracks (scales with MURK Wear + SAG Drive; 0% wear = clean tape) ---
+    const float wearAmt = static_cast<float> (murkWearSlider.getValue());
+    if (wearAmt > 0.01f)
+    {
+        const float crackStress = std::clamp (wearAmt * (0.65f + smoothedSagVisual * 0.75f), 0.0f, 1.0f);
+        const int numCracks = std::clamp (static_cast<int> (std::ceil (crackStress * 5.0f)), 1, 5);
+        static constexpr int kCrackX[5] = { 34, 58, 76, 98, 44 };
+        static constexpr int kCrackY[5] = { 38, 41, 39, 40, 22 };
+
+        for (int k = 0; k < numCracks; ++k)
+        {
+            const int cx = kCrackX[k];
+            const int cy = kCrackY[k];
+            const bool stressFlicker = (smoothedSagVisual > 0.25f && ((k + static_cast<int> (freezeShimmerPhase * 4.0f)) & 1) == 0);
+            const juce::Colour crackCol = stressFlicker ? vbloom::kSunlitGold : vbloom::kBorderDark;
+
+            // Jagged 1-virtual-pixel fracture
+            setPixel (cx,     cy,     crackCol);
+            setPixel (cx + 1, cy - 1, crackCol);
+            setPixel (cx + 2, cy,     crackCol);
+            if (crackStress > 0.45f)
+            {
+                setPixel (cx + 2, cy + 1, vbloom::kBorderDark);
+                setPixel (cx + 3, cy + 2, crackCol);
+            }
+        }
+    }
+
     // --- 2. Right Telemetry Column ---
     const int telX   = gx0 + (dividerCol + 4) * kPitch;
     const int telW   = area.getRight() - telX - 8;
@@ -1873,7 +2033,7 @@ void VoltageBloomContent::drawInspectorPanel (juce::Graphics& g) const
 
         g.setFont (subFont);
         g.setColour (vbloom::kScreenMuted);
-        g.drawText (info.jpSub, x + 10, y, 90, 13, juce::Justification::centredLeft);
+        g.drawText (info.categoryTag, x + 10, y, 90, 13, juce::Justification::centredLeft);
 
         const juce::String liveVal = getLiveValueString (selectedInspectedComp);
         if (liveVal.isNotEmpty())
@@ -2014,11 +2174,11 @@ void VoltageBloomContent::paint (juce::Graphics& g)
     g.setColour (vbloom::kInkPrimary);
     g.drawText ("VOLTAGE BLOOM", 30, 9, 126, 15, juce::Justification::centredLeft);
 
-    auto subFont = sunlitLnf.makeMonoFont (7.2f, true);
-    subFont.setExtraKerningFactor (0.06f);
+    auto subFont = sunlitLnf.makeMonoFont (7.0f, true);
+    subFont.setExtraKerningFactor (0.04f);
     g.setFont (subFont);
     g.setColour (vbloom::kInkMuted);
-    g.drawText ("VB-01 // TOKYO-SPEC", 30, 24, 126, 12, juce::Justification::centredLeft);
+    g.drawText ("VB-01 (DHAKA-SPEC)", 30, 24, 126, 12, juce::Justification::centredLeft);
 
     // 3. Recessed Interactive Bitmap Tape Machine LCD
     drawTapeMachineLcd (g, lcdArea);
