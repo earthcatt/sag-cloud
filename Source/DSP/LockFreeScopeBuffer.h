@@ -17,12 +17,12 @@ struct ScopeTelemetry
     std::atomic<float> glideRatio { 1.0f };
     std::atomic<bool>  scratchActive { false };
     std::atomic<float> scratchVelocity { 0.0f };
+    std::atomic<bool>  limiterEngaged { false };
     std::array<std::atomic<float>, kNumGrains> grainPos {};
     std::array<std::atomic<float>, kNumGrains> grainAmp {};
 };
 
 // Lock-free single-producer / single-consumer ring buffer for oscilloscope display.
-// Audio thread calls pushSample(); UI timer thread calls copyLatestSamples().
 class LockFreeScopeBuffer
 {
 public:

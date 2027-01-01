@@ -98,7 +98,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "SAG // CLOUD"; }
+    const juce::String getName() const override { return "VOLTAGE BLOOM"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -125,7 +125,7 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
-    static inline float softLimitOutput (float x) noexcept;
+    static inline float softLimitOutput (float x, bool& engaged) noexcept;
 
     juce::AudioProcessorValueTreeState apvts;
 
@@ -146,6 +146,7 @@ private:
     std::atomic<float>* sagPitchParam = nullptr;
     std::atomic<float>* sagChokeParam = nullptr;
     std::atomic<float>* sagMixParam = nullptr;
+    std::atomic<float>* sagPowerModeParam = nullptr;
 
     // CLOUD drawer raw parameter pointers
     std::atomic<float>* cloudSizeParam = nullptr;
@@ -157,6 +158,8 @@ private:
     std::atomic<float>* cloudSmearParam = nullptr;
     std::atomic<float>* cloudSkipParam = nullptr;
     std::atomic<float>* cloudMixParam = nullptr;
+    std::atomic<float>* cloudEngineModeParam = nullptr;
+    std::atomic<float>* cloudBitDepthParam = nullptr;
 
     // DRIFT drawer raw parameter pointers
     std::atomic<float>* driftWowRateParam = nullptr;
@@ -165,6 +168,7 @@ private:
     std::atomic<float>* driftFlutterDepthParam = nullptr;
     std::atomic<float>* driftPhaseParam = nullptr;
     std::atomic<float>* driftMixParam = nullptr;
+    std::atomic<float>* driftDimModeParam = nullptr;
 
     // MURK drawer raw parameter pointers
     std::atomic<float>* murkCutoffParam = nullptr;
@@ -173,6 +177,8 @@ private:
     std::atomic<float>* murkGritParam = nullptr;
     std::atomic<float>* murkLrOffsetParam = nullptr;
     std::atomic<float>* murkMixParam = nullptr;
+    std::atomic<float>* murkTapeBiasParam = nullptr;
+    std::atomic<float>* murkTapeWearParam = nullptr;
 
     // HALF-TIME & SCRATCH raw parameter pointers
     std::atomic<float>* halfTimeRatioParam = nullptr;
@@ -180,6 +186,8 @@ private:
     std::atomic<float>* halfTimeReverseParam = nullptr;
     std::atomic<float>* glideTimeParam = nullptr;
     std::atomic<float>* halfTimeMixParam = nullptr;
+    std::atomic<float>* reelBrakeParam = nullptr;
+    std::atomic<float>* reelMassParam = nullptr;
 
     std::atomic<float>* scratchTriggerParam = nullptr;
     std::atomic<float>* scratchPositionParam = nullptr;
@@ -207,8 +215,8 @@ private:
     juce::SmoothedValue<float> driftSmooth, wowRateSmooth, wowDepthSmooth, flutterRateSmooth, flutterDepthSmooth;
     juce::SmoothedValue<float> driftPhaseSmooth, driftMixSmooth;
     juce::SmoothedValue<float> murkSmooth, murkCutoffSmooth, murkResSmooth, murkDriveSmooth, murkGritSmooth;
-    juce::SmoothedValue<float> murkLrOffsetSmooth, murkMixSmooth;
-    juce::SmoothedValue<float> halfTimeWindowSmooth, glideTimeSmooth, halfTimeMixSmooth;
+    juce::SmoothedValue<float> murkLrOffsetSmooth, murkMixSmooth, murkBiasSmooth, murkWearSmooth;
+    juce::SmoothedValue<float> halfTimeWindowSmooth, glideTimeSmooth, halfTimeMixSmooth, reelMassSmooth;
     juce::SmoothedValue<float> scratchPosSmooth, scratchRateSmooth, scratchDepthSmooth, scratchMixSmooth;
     juce::SmoothedValue<float> bpmSmooth;
     juce::SmoothedValue<float> fbDelaySmooth, fbHpfSmooth, fbLpfSmooth, fbMixSmooth;

@@ -9,12 +9,9 @@
 namespace sagcloud
 {
 
-// Cloud (Tonal Granular Halo + Vegyn Abstract Micro-Loop / Stutter):
-// - 1.0s stereo circular RAM buffer with FREEZE latch
-// - 6 overlapping grains locked to musical intervals (Unison, Octaves ±12, Fifth +7, Oct + Fifth)
-// - Exponential Glide on Interval Lock transitions
-// - Scatter/Jitter (asymmetrical droplet spacing), Smear/Window Shape (crisp micro-chop -> blurred wash),
-//   and Skip Chance (beat-like 1/16-1/8 buffer slips while remaining strictly tonal)
+// Cloud (Tonal Granular Halo + Reverse Swells + Tuned Comb Resonator + Vintage 10-bit Mode):
+// - Engine Mode: CLOUD (0), REVERSE (1), RESONATE (2)
+// - Tone / Bit-Depth: CLEAN 24 (0) vs VINTAGE 10 (1, subtle H910-style 10-bit quantization/aliasing)
 class CloudGranular
 {
 public:
@@ -26,6 +23,13 @@ public:
         kOctaves = 1,
         kFifth = 2,
         kOctPlusFifth = 3
+    };
+
+    enum EngineMode
+    {
+        kCloud = 0,
+        kReverse = 1,
+        kResonate = 2
     };
 
     void prepare (double newSampleRate)
@@ -42,6 +46,16 @@ public:
         bufL.assign (static_cast<size_t> (bufferSize), 0.0f);
         bufR.assign (static_cast<size_t> (bufferSize), 0.0f);
 
+        // Pre-allocate 4 tuned comb-filter resonator lines (C2/G2/C3/E3 warm chordal body)
+        static constexpr float kResFreqs[4] = { 130.81f, 196.00f, 261.63f, 329.63f };
+        for (int c = 0; c < 4; ++c)
+        {
+            const int len = std::max (32, static_cast<int> (std::round (sampleRate / static_cast<double> (kResFreqs[c]))));
+            combL[static_cast<size_t> (c)].assign (static_cast<size_t> (len), 0.0f);
+            combR[static_cast<size_t> (c)].assign (static_cast<size_t> (len), 0.0f);
+            combPos[static_cast<size_t> (c)] = 0;
+        }
+
         reset();
     }
 
@@ -49,9 +63,20 @@ public:
     {
         std::fill (bufL.begin(), bufL.end(), 0.0f);
         std::fill (bufR.begin(), bufR.end(), 0.0f);
+        for (int c = 0; c < 4; ++c)
+        {
+            std::fill (combL[static_cast<size_t> (c)].begin(), combL[static_cast<size_t> (c)].end(), 0.0f);
+            std::fill (combR[static_cast<size_t> (c)].begin(), combR[static_cast<size_t> (c)].end(), 0.0f);
+            combPos[static_cast<size_t> (c)] = 0;
+            combLpL[static_cast<size_t> (c)] = 0.0f;
+            combLpR[static_cast<size_t> (c)] = 0.0f;
+        }
+
         writePos = 0;
         rngState = 0x5A9C10D3u;
         lastIntervalMode = kOctPlusFifth;
+        vintageHoldPhase = 0.0f;
+        vintageHoldL = vintageHoldR = 0.0f;
 
         for (int i = 0; i < kNumGrains; ++i)
         {
@@ -76,16 +101,36 @@ public:
                                float smear,
                                float skipChance,
                                float glideTimeMs,
-                               float activeBpm = 120.0f) noexcept
+                               float activeBpm,
+                               int engineMode = kCloud,
+                               bool vintage10Bit = false) noexcept
     {
         currentBpm = std::clamp (activeBpm, 40.0f, 240.0f);
+
         if (! freezeEnabled)
         {
-            bufL[static_cast<size_t> (writePos)] = left;
-            bufR[static_cast<size_t> (writePos)] = right;
+            float recL = left;
+            float recR = right;
+
+            // VINTAGE 10: subtle H910-style 10-bit quantization + mild sample-rate hold on pitch buffer
+            if (vintage10Bit)
+            {
+                vintageHoldPhase += 0.62f;
+                if (vintageHoldPhase >= 1.0f)
+                {
+                    vintageHoldPhase -= 1.0f;
+                    constexpr float kLevels = 512.0f; // 10-bit signed (-512..+512)
+                    vintageHoldL = std::round (recL * kLevels) / kLevels;
+                    vintageHoldR = std::round (recR * kLevels) / kLevels;
+                }
+                recL = vintageHoldL;
+                recR = vintageHoldR;
+            }
+
+            bufL[static_cast<size_t> (writePos)] = recL;
+            bufR[static_cast<size_t> (writePos)] = recR;
         }
 
-        // If Interval Lock mode changed, smoothly retarget all active grains so they glide
         if (intervalMode != lastIntervalMode)
         {
             lastIntervalMode = intervalMode;
@@ -102,6 +147,7 @@ public:
 
         constexpr float kTwoPi = 6.28318530717958647692f;
         const float smearNorm = std::clamp (smear, 0.0f, 1.0f);
+        const float dirSign = (engineMode == kReverse) ? -1.0f : 1.0f;
 
         for (int i = 0; i < kNumGrains; ++i)
         {
@@ -117,12 +163,8 @@ public:
                 continue;
             }
 
-            // Exponential tape glide toward target interval rate
             g.currentRate = glideCoeff * g.currentRate + (1.0f - glideCoeff) * g.targetRate;
 
-            // Morph grain window shape via Smear:
-            // smear = 0.0 -> crisp clipped micro-chop trapezoid (fast 6% edge taper)
-            // smear = 1.0 -> soft overlapping Hann wash
             const float hannWin = 0.5f * (1.0f - std::cos (kTwoPi * g.phase));
             float chopWin = 1.0f;
             if (g.phase < 0.06f)
@@ -134,7 +176,7 @@ public:
             g.currentAmp = win;
 
             const float rateMod = (i % 2 == 0) ? driftPitchRatioL : driftPitchRatioR;
-            g.readPos += static_cast<double> (g.currentRate * rateMod);
+            g.readPos += static_cast<double> (g.currentRate * rateMod * dirSign);
 
             while (g.readPos < 0.0)
                 g.readPos += static_cast<double> (bufferSize);
@@ -152,24 +194,52 @@ public:
         wetL *= norm;
         wetR *= norm;
 
-        // Combine main Cloud amount knob with per-effect parallel stage MIX
+        // RESONATE mode: feed granular halo through subtle tuned 4-comb chordal resonator body
+        if (engineMode == kResonate)
+        {
+            float resL = 0.0f;
+            float resR = 0.0f;
+            const float fb = 0.72f + smearNorm * 0.16f;
+            const float damp = 0.35f;
+
+            for (int c = 0; c < 4; ++c)
+            {
+                const size_t ci = static_cast<size_t> (c);
+                auto& lineL = combL[ci];
+                auto& lineR = combR[ci];
+                int pos = combPos[ci];
+
+                const float dL = lineL[static_cast<size_t> (pos)];
+                const float dR = lineR[static_cast<size_t> (pos)];
+
+                combLpL[ci] = damp * combLpL[ci] + (1.0f - damp) * dL;
+                combLpR[ci] = damp * combLpR[ci] + (1.0f - damp) * dR;
+
+                lineL[static_cast<size_t> (pos)] = std::tanh (wetL * 0.35f + combLpL[ci] * fb);
+                lineR[static_cast<size_t> (pos)] = std::tanh (wetR * 0.35f + combLpR[ci] * fb);
+
+                if (++pos >= static_cast<int> (lineL.size()))
+                    pos = 0;
+                combPos[ci] = pos;
+
+                resL += dL * (c % 2 == 0 ? 0.32f : 0.22f);
+                resR += dR * (c % 2 == 1 ? 0.32f : 0.22f);
+            }
+
+            wetL = wetL * 0.45f + resL * 0.75f;
+            wetR = wetR * 0.45f + resR * 0.75f;
+        }
+
         const float effMix = std::clamp (cloudAmount * cloudStageMix, 0.0f, 1.0f);
-        left = left * (1.0f - effMix * 0.45f) + wetL * effMix;
+        left  = left  * (1.0f - effMix * 0.45f) + wetL * effMix;
         right = right * (1.0f - effMix * 0.45f) + wetR * effMix;
 
         if (! freezeEnabled)
             writePos = (writePos + 1) & bufferMask;
     }
 
-    float getGrainVisualX (int index) const noexcept
-    {
-        return grains[static_cast<size_t> (index)].visualX;
-    }
-
-    float getGrainVisualAmp (int index) const noexcept
-    {
-        return grains[static_cast<size_t> (index)].currentAmp;
-    }
+    float getGrainVisualX (int index) const noexcept   { return grains[static_cast<size_t> (index)].visualX; }
+    float getGrainVisualAmp (int index) const noexcept { return grains[static_cast<size_t> (index)].currentAmp; }
 
 private:
     struct Grain
@@ -202,19 +272,16 @@ private:
         {
             case kUnison:
                 return 1.0f;
-
             case kOctaves:
             {
                 static constexpr float kTable[8] = { 1.0f, 1.0f, 0.5f, 0.5f, 2.0f, 2.0f, 0.5f, 1.0f };
                 return kTable[r];
             }
-
             case kFifth:
             {
                 static constexpr float kTable[8] = { 1.0f, 1.0f, kFifthRatio, kFifthRatio, 1.0f, kFifthRatio, 1.0f, kFifthRatio };
                 return kTable[r];
             }
-
             case kOctPlusFifth:
             default:
             {
@@ -239,7 +306,6 @@ private:
         const float scat = std::clamp (scatter, 0.0f, 1.0f);
         const float baseMs = std::clamp (grainSizeMs, 60.0f, 500.0f);
 
-        // Scatter widens timing jitter for broken, asymmetrical rhythmic droplets
         const float jitterSpan = 0.16f + scat * 0.58f;
         const float durationSec = (baseMs * (1.0f - jitterSpan * 0.45f + nextRand01() * jitterSpan)) * 0.001f;
         const float durationSamples = std::max (64.0f, durationSec * static_cast<float> (sampleRate));
@@ -249,12 +315,10 @@ private:
         const float extraAdvance = std::max (0.0f, (g.targetRate - 1.0f) * durationSamples) + 64.0f;
         const float maxStartDelay = std::max (extraAdvance + 32.0f, recordLength * 0.92f);
 
-        // Base evenly-spaced tap position + Scatter randomization
         const float evenNorm = (static_cast<float> (index) + 0.5f) / static_cast<float> (kNumGrains);
         const float posNorm = evenNorm * (1.0f - scat) + nextRand01() * scat;
         float startDelay = extraAdvance + posNorm * (maxStartDelay - extraAdvance);
 
-        // Skip Chance: BPM-synced 1/16 or 1/8 forward/backward slip while staying tonal
         if (nextRand01() < std::clamp (skipChance, 0.0f, 1.0f))
         {
             const float sixteenthMs = 15000.0f / std::max (40.0f, currentBpm);
@@ -298,8 +362,16 @@ private:
     int writePos = 0;
     float recordLength = 44100.0f;
 
+    std::array<std::vector<float>, 4> combL;
+    std::array<std::vector<float>, 4> combR;
+    std::array<int, 4> combPos {};
+    std::array<float, 4> combLpL {};
+    std::array<float, 4> combLpR {};
+
     int lastIntervalMode = kOctPlusFifth;
     float currentBpm = 120.0f;
+    float vintageHoldPhase = 0.0f;
+    float vintageHoldL = 0.0f, vintageHoldR = 0.0f;
     std::array<Grain, kNumGrains> grains {};
     uint32_t rngState = 0x5A9C10D3u;
 };

@@ -7,19 +7,24 @@
 namespace sagcloud
 {
 
-// Shared "Sag" Engine:
-// - Smooth RMS/peak hybrid envelope follower on stereo input
-// - Dynamically modulates a short cubic-interpolated stereo delay line to dip global pitch
-//   when loudness increases (dying 4-track battery/power supply sag)
-// - Applies gentle soft-knee voltage compression/choking
+// Shared "Sag" Engine with 3 Power Supply Modes (Zero Noise Floor):
+// - BATTERY (0): Slow, syrupy pitch sag and soft-knee compression
+// - DIODE GLUE (1): Faster harmonic leveling + subtle transformer low-mid bump (60-120 Hz)
+// - BROWNOUT AC (2): Heavy voltage droop with asymmetric power-starved sag
 class SagEngine
 {
 public:
+    enum PowerMode
+    {
+        kBattery = 0,
+        kDiodeGlue = 1,
+        kBrownoutAC = 2
+    };
+
     void prepare (double newSampleRate)
     {
         sampleRate = std::max (8000.0, newSampleRate);
 
-        // 120 ms max sag delay buffer (power of 2 for fast bitmasking)
         const int minSize = static_cast<int> (std::ceil (sampleRate * 0.12)) + 16;
         bufferSize = 1;
         while (bufferSize < minSize)
@@ -32,6 +37,10 @@ public:
 
         rmsCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.035));
         delaySmoothCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.042));
+
+        // Low-mid transformer bump filter (~90 Hz band) for DIODE GLUE
+        xformLpCoeff = std::exp (-6.2831853f * 125.0f / static_cast<float> (sampleRate));
+        xformHpCoeff = std::exp (-6.2831853f * 55.0f / static_cast<float> (sampleRate));
 
         updateTimeConstants (12.0f, 240.0f);
         reset();
@@ -46,6 +55,8 @@ public:
         envState = 0.0f;
         smoothedDelaySamples = 4.0f;
         currentSagDisplay = 0.0f;
+        xformLpL = xformLpR = 0.0f;
+        xformHpL = xformHpR = 0.0f;
     }
 
     inline void updateTimeConstants (float attackMs, float releaseMs) noexcept
@@ -60,58 +71,96 @@ public:
                                float& right,
                                float sagAmount,
                                float pitchDepthCents,
-                               float chokeRatio) noexcept
+                               float chokeRatio,
+                               int powerMode = kBattery) noexcept
     {
-        // Hybrid stereo peak + RMS detector
         const float peak = std::max (std::abs (left), std::abs (right));
         const float sq = 0.5f * (left * left + right * right);
 
         rmsSq = rmsCoeff * rmsSq + (1.0f - rmsCoeff) * sq;
         const float rms = std::sqrt (std::max (0.0f, rmsSq));
-        const float detector = 0.65f * rms + 0.35f * peak;
+        const float detector = (powerMode == kDiodeGlue) ? (0.45f * rms + 0.55f * peak) : (0.65f * rms + 0.35f * peak);
 
-        // Smooth attack/release envelope
+        // DIODE GLUE reacts faster; BROWNOUT AC droops deeper and recovers lazily
+        float atk = attackCoeff;
+        float rel = releaseCoeff;
+        if (powerMode == kDiodeGlue)
+        {
+            atk = atk * atk;
+            rel = std::pow (rel, 1.6f);
+        }
+        else if (powerMode == kBrownoutAC)
+        {
+            rel = std::sqrt (rel);
+        }
+
         if (detector > envState)
-            envState = attackCoeff * envState + (1.0f - attackCoeff) * detector;
+            envState = atk * envState + (1.0f - atk) * detector;
         else
-            envState = releaseCoeff * envState + (1.0f - releaseCoeff) * detector;
+            envState = rel * envState + (1.0f - rel) * detector;
 
-        // Soft-knee sag drive curve (engages gently above ~-24 dB)
-        const float threshold = 0.06f;
+        const float threshold = (powerMode == kBrownoutAC) ? 0.045f : 0.06f;
         const float over = std::max (0.0f, envState - threshold);
         const float knee = over / (over + 0.22f);
-        const float sagIntensity = std::clamp (knee * sagAmount * 1.45f, 0.0f, 1.0f);
+        const float modeGain = (powerMode == kBrownoutAC) ? 1.65f : 1.45f;
+        const float sagIntensity = std::clamp (knee * sagAmount * modeGain, 0.0f, 1.0f);
         currentSagDisplay = sagIntensity;
 
-        // Write input into circular delay buffer
         delayL[static_cast<size_t> (writePos)] = left;
         delayR[static_cast<size_t> (writePos)] = right;
 
-        // Pitch depth (cents) scales max delay excursion smoothly (up to ~65 ms at 150 cents)
+        // DIODE GLUE keeps pitch subtler (0.35x); BROWNOUT AC exaggerates droop (1.25x)
+        const float pitchModeScale = (powerMode == kDiodeGlue) ? 0.35f : (powerMode == kBrownoutAC ? 1.25f : 1.0f);
         const float centsNorm = std::clamp (pitchDepthCents, 0.0f, 150.0f) / 100.0f;
-        const float maxDelayMs = 42.0f * centsNorm;
+        const float maxDelayMs = 42.0f * centsNorm * pitchModeScale;
         const float targetDelaySamples = 4.0f + sagIntensity * (maxDelayMs * 0.001f * static_cast<float> (sampleRate));
         smoothedDelaySamples = delaySmoothCoeff * smoothedDelaySamples + (1.0f - delaySmoothCoeff) * targetDelaySamples;
 
         const float maxAllowedDelay = static_cast<float> (bufferSize - 6);
         const float clampedDelay = std::clamp (smoothedDelaySamples, 2.0f, maxAllowedDelay);
 
-        const float delayedL = readCubic (delayL, clampedDelay);
-        const float delayedR = readCubic (delayR, clampedDelay);
-
+        float outL = readCubic (delayL, clampedDelay);
+        float outR = readCubic (delayR, clampedDelay);
         writePos = (writePos + 1) & bufferMask;
 
-        // Soft-knee voltage choking / compression scaled by chokeRatio
-        const float chokeStrength = 0.25f + std::clamp (chokeRatio, 0.0f, 1.0f) * 1.45f;
+        const float chokeStrength = 0.25f + std::clamp (chokeRatio, 0.0f, 1.0f) * (powerMode == kDiodeGlue ? 1.75f : 1.45f);
         const float chokeGain = 1.0f / (1.0f + sagIntensity * chokeStrength);
         const float makeup = 1.0f + sagAmount * (0.14f + chokeRatio * 0.16f);
         const float finalGain = chokeGain * makeup;
 
-        // Subtle power-starved soft saturation when sagging hard
-        const float drive = 1.0f + sagIntensity * (0.35f + chokeRatio * 0.65f);
+        const float drive = 1.0f + sagIntensity * (0.35f + chokeRatio * (powerMode == kBrownoutAC ? 0.95f : 0.65f));
         const float norm = 1.0f / std::tanh (drive);
-        left = std::tanh (delayedL * finalGain * drive) * norm;
-        right = std::tanh (delayedR * finalGain * drive) * norm;
+
+        if (powerMode == kBrownoutAC)
+        {
+            const float asym = sagIntensity * 0.12f;
+            outL = (std::tanh ((outL * finalGain + asym) * drive) - std::tanh (asym * drive)) * norm;
+            outR = (std::tanh ((outR * finalGain + asym) * drive) - std::tanh (asym * drive)) * norm;
+        }
+        else
+        {
+            outL = std::tanh (outL * finalGain * drive) * norm;
+            outR = std::tanh (outR * finalGain * drive) * norm;
+        }
+
+        // DIODE GLUE: subtle transformer low-mid bump (60-120 Hz)
+        if (powerMode == kDiodeGlue && sagAmount > 0.005f)
+        {
+            xformLpL = xformLpCoeff * xformLpL + (1.0f - xformLpCoeff) * outL;
+            xformHpL = xformHpCoeff * xformHpL + (1.0f - xformHpCoeff) * xformLpL;
+            const float bandL = xformLpL - xformHpL;
+
+            xformLpR = xformLpCoeff * xformLpR + (1.0f - xformLpCoeff) * outR;
+            xformHpR = xformHpCoeff * xformHpR + (1.0f - xformHpCoeff) * xformLpR;
+            const float bandR = xformLpR - xformHpR;
+
+            const float bump = 0.28f * sagAmount;
+            outL += bandL * bump;
+            outR += bandR * bump;
+        }
+
+        left = outL;
+        right = outR;
     }
 
     float getCurrentSagIntensity() const noexcept { return currentSagDisplay; }
@@ -147,6 +196,11 @@ private:
     float releaseCoeff = 0.999f;
     float rmsCoeff = 0.99f;
     float delaySmoothCoeff = 0.995f;
+
+    float xformLpCoeff = 0.98f;
+    float xformHpCoeff = 0.99f;
+    float xformLpL = 0.0f, xformLpR = 0.0f;
+    float xformHpL = 0.0f, xformHpR = 0.0f;
 
     float rmsSq = 0.0f;
     float envState = 0.0f;

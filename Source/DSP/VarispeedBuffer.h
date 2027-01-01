@@ -7,20 +7,19 @@
 namespace sagcloud
 {
 
-// Varispeed / Half-Time Buffer + Automation-Driven Vinyl Scratch:
+// Varispeed / Half-Time Buffer + Reel Inertia Brake + Automation-Driven Vinyl Scratch:
 // - Shared pre-allocated stereo circular buffer (~2.5s)
-// - Varispeed supports 0.5x / 0.75x / 0.25x speed ratios, Reverse toggle,
-//   configurable Hann crossfade window (ms), and exponential cassette-motor Glide Time (10-800 ms)
-// - Vinyl Scratch supports Ableton automation trigger (scratchTrigger) + direct scrub lane (scratchPosition),
-//   3 scratch patterns (Rewind Dip, Baby Scratch, Drag Stop), velocity rate, slice depth, and cosine-windowed click-free blend
+// - Reel Inertia / Brake: physical motor stop/start coasting governed by Mass (0-1)
+// - Varispeed: 0.5x / 0.75x / 0.25x, Reverse, Hann Window (ms), exponential Glide Time
+// - Vinyl Scratch: Ableton scratchTrigger + scratchPosition, 3 patterns, BPM/free rate, cosine edge
 class VarispeedBuffer
 {
 public:
     enum SpeedRatio
     {
-        kHalf = 0,          // 0.5x
-        kThreeQuarter = 1,  // 0.75x
-        kQuarter = 2        // 0.25x
+        kHalf = 0,
+        kThreeQuarter = 1,
+        kQuarter = 2
     };
 
     enum ScratchPattern
@@ -34,7 +33,6 @@ public:
     {
         sampleRate = std::max (8000.0, newSampleRate);
 
-        // ~2.5 seconds power-of-2 circular buffer
         const int minSize = static_cast<int> (std::ceil (sampleRate * 2.5)) + 64;
         bufferSize = 1;
         while (bufferSize < minSize)
@@ -45,7 +43,7 @@ public:
         bufR.assign (static_cast<size_t> (bufferSize), 0.0f);
 
         mixSmoothCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.025));
-        scratchEnvCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.008)); // ~8 ms tactile cosine edge
+        scratchEnvCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.008));
         scratchPosSmoothCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * 0.006));
 
         reset();
@@ -78,6 +76,8 @@ public:
                                bool reverseEnabled,
                                float glideTimeMs,
                                float halfTimeMix,
+                               bool brakeEnabled,
+                               float reelMass,
                                bool scratchTrigger,
                                float scratchPosition,
                                int scratchPattern,
@@ -85,13 +85,16 @@ public:
                                float scratchDepthMs,
                                float scratchMix) noexcept
     {
-        // Always record incoming audio into the shared circular buffer
         bufL[static_cast<size_t> (writePos)] = left;
         bufR[static_cast<size_t> (writePos)] = right;
 
-        // --- 1. Varispeed / Half-Time with Exponential Motor Glide ---
+        // --- 1. Varispeed / Half-Time + Reel Inertia / Brake ---
         float targetRatio = 1.0f;
-        if (halfTimeEnabled)
+        if (brakeEnabled)
+        {
+            targetRatio = 0.0f; // physical tape brake coasts to a dead stop
+        }
+        else if (halfTimeEnabled)
         {
             if (speedRatioChoice == kThreeQuarter)
                 targetRatio = 0.75f;
@@ -101,17 +104,21 @@ public:
                 targetRatio = 0.5f;
         }
 
-        const float glideSec = std::clamp (glideTimeMs, 10.0f, 800.0f) * 0.001f;
-        const float glideCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * static_cast<double> (glideSec)));
+        // Reel Mass scales physical coasting time (up to ~1.4s heavy flywheel inertia)
+        const float massNorm = std::clamp (reelMass, 0.0f, 1.0f);
+        const float baseGlideSec = std::clamp (glideTimeMs, 10.0f, 800.0f) * 0.001f;
+        const float effectiveCoastSec = brakeEnabled
+            ? (0.08f + massNorm * 1.25f)
+            : std::max (baseGlideSec, 0.03f + massNorm * 0.65f);
+
+        const float glideCoeff = std::exp (-1.0f / static_cast<float> (sampleRate * static_cast<double> (effectiveCoastSec)));
         currentRate = glideCoeff * currentRate + (1.0f - glideCoeff) * targetRatio;
 
-        const float targetHalfActive = (halfTimeEnabled || std::abs (currentRate - 1.0f) > 0.002f) ? 1.0f : 0.0f;
-        currentHalfMix = mixSmoothCoeff * currentHalfMix + (1.0f - mixSmoothCoeff) * targetHalfActive;
+        const bool motorSlowed = (halfTimeEnabled || brakeEnabled || std::abs (currentRate - 1.0f) > 0.002f);
+        currentHalfMix = mixSmoothCoeff * currentHalfMix + (1.0f - mixSmoothCoeff) * (motorSlowed ? 1.0f : 0.0f);
 
         const float winSamples = std::clamp (windowMs, 60.0f, 700.0f) * 0.001f * static_cast<float> (sampleRate);
 
-        // Relative delay growth per sample:
-        // Forward at speed r -> delay grows by (1 - r). Reverse at speed r -> delay grows by (1 + r).
         const float signedRate = reverseEnabled ? -currentRate : currentRate;
         const float phaseInc = (1.0f - signedRate) / std::max (64.0f, winSamples);
         phaseA += phaseInc;
@@ -135,10 +142,12 @@ public:
             const float winA = sA * sA;
             const float winB = sB * sB;
 
-            const float outL = winA * readCubic (bufL, delayA) + winB * readCubic (bufL, delayB);
-            const float outR = winA * readCubic (bufR, delayA) + winB * readCubic (bufR, delayB);
+            // Tape motor fades smoothly to silence as speed approaches 0.0 during a full Brake stop
+            const float brakeMute = std::clamp (currentRate * 12.0f, 0.0f, 1.0f);
+            const float outL = (winA * readCubic (bufL, delayA) + winB * readCubic (bufL, delayB)) * brakeMute;
+            const float outR = (winA * readCubic (bufR, delayA) + winB * readCubic (bufR, delayB)) * brakeMute;
 
-            const float effMix = currentHalfMix * std::clamp (halfTimeMix, 0.0f, 1.0f);
+            const float effMix = currentHalfMix * (brakeEnabled ? 1.0f : std::clamp (halfTimeMix, 0.0f, 1.0f));
             varispeedL = left * (1.0f - effMix) + outL * effMix;
             varispeedR = right * (1.0f - effMix) + outR * effMix;
         }
@@ -160,7 +169,7 @@ public:
             const float depthSamples = std::clamp (scratchDepthMs, 20.0f, 250.0f) * 0.001f * static_cast<float> (sampleRate);
             const float rateHz = std::clamp (scratchRate, 0.25f, 4.0f);
 
-            float patternNorm = 0.0f; // [0..1] fraction of depthSamples
+            float patternNorm = 0.0f;
             if (scratchTrigger)
             {
                 scratchPhase += rateHz / static_cast<float> (sampleRate);
@@ -170,7 +179,6 @@ public:
                 {
                     case kRewindDip:
                     {
-                        // Fast rewind back into buffer, brief hold, snap forward
                         const float t = std::fmod (scratchPhase, 1.0f);
                         if (t < 0.35f)
                             patternNorm = (t / 0.35f);
@@ -183,7 +191,6 @@ public:
 
                     case kBabyScratch:
                     {
-                        // Classic rhythmic forward-backward sinusoidal baby scratch
                         patternNorm = 0.5f - 0.5f * std::cos (kTwoPi * scratchPhase);
                         break;
                     }
@@ -191,7 +198,6 @@ public:
                     case kDragStop:
                     default:
                     {
-                        // Tape/turntable motor drag decelerating to a halt
                         const float t = std::clamp (scratchPhase, 0.0f, 1.0f);
                         patternNorm = 1.0f - (1.0f - t) * (1.0f - t);
                         break;
@@ -199,7 +205,6 @@ public:
                 }
             }
 
-            // Combine automation pattern with direct scrub lane (-1..+1)
             const float posNorm = std::clamp (0.5f - scratchPosition * 0.5f, 0.0f, 1.0f);
             const float combinedNorm = scratchTrigger
                 ? std::clamp (patternNorm + scratchPosition * 0.35f, 0.0f, 1.0f)
@@ -209,7 +214,6 @@ public:
             prevScratchDelay = smoothedScratchDelay;
             smoothedScratchDelay = scratchPosSmoothCoeff * smoothedScratchDelay + (1.0f - scratchPosSmoothCoeff) * targetDelay;
 
-            // Compute normalized scrub velocity for radar sweep arm visual sync
             const float deltaDelay = smoothedScratchDelay - prevScratchDelay;
             currentScratchVelocity = std::clamp (-deltaDelay * 1.4f, -1.0f, 1.0f);
 
@@ -219,7 +223,6 @@ public:
             const float scrL = readCubic (bufL, clampedDelay);
             const float scrR = readCubic (bufR, clampedDelay);
 
-            // Smooth cosine-shaped crossfade envelope (no clicks or DC thumps on automation edges)
             constexpr float kHalfPi = 1.57079632679489661923f;
             const float cosEnv = std::sin (scratchEnv * kHalfPi);
             const float effScrMix = cosEnv * std::clamp (scratchMix, 0.0f, 1.0f);
