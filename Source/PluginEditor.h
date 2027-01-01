@@ -11,28 +11,35 @@
 
 namespace kanagawa
 {
-// Weiss-Inspired Japanese Rack x Kanagawa Wave Matte Palette (Zero Neon / Zero Glow)
-inline const juce::Colour kSumiInk1     { 0xFF1F1F28 }; // Outer rack faceplate
-inline const juce::Colour kSumiInk0     { 0xFF121218 }; // Recessed LCD screen cavity & calibration bays
-inline const juce::Colour kInnerShadow  { 0xFF0A0A0E }; // 1px dark top/left cavity shadow
-inline const juce::Colour kBottomLip    { 0xFF2D2D3A }; // 1px subtle bottom cavity lip
-inline const juce::Colour kCapTop       { 0xFF2A2A37 }; // Machined aluminum encoder top gradient
-inline const juce::Colour kCapBottom    { 0xFF16161D }; // Machined aluminum encoder bottom gradient
-inline const juce::Colour kSumiInk4     { 0xFF54546D }; // Hairline grid rules, encoder rings & ticks
-inline const juce::Colour kFujiWhite    { 0xFFDCD7BA }; // Primary crisp legends
-inline const juce::Colour kFujiGray     { 0xFF727169 }; // Muted legends, sub-labels & unlit LCD pixels
-inline const juce::Colour kOniViolet    { 0xFF957FB8 }; // Primary encoder indicator accent
-inline const juce::Colour kSpringGreen  { 0xFF98BB6C }; // Active bitmap pixels (Radar / Sag / Status)
-inline const juce::Colour kCrystalBlue  { 0xFF7E9CD8 }; // Bitmap waveform pixels
-inline const juce::Colour kCarpYellow   { 0xFFE6C384 }; // Latched LED slits & peak markers
+// Authentic Kanagawa Palette for Retro JRPG Hardware Console (No Dominant Violet, Zero Glow)
+inline const juce::Colour kSumiInk1     { 0xFF1F1F28 }; // Chassis / Window Fill
+inline const juce::Colour kSumiInk0     { 0xFF121218 }; // Recessed LCD & Window Interior / Shadows
+inline const juce::Colour kSumiInk3     { 0xFF363646 }; // Secondary stepped borders & unlit segments
+inline const juce::Colour kSumiInk4     { 0xFF54546D }; // Stepped outer borders & ticks
+inline const juce::Colour kCapHighlight { 0xFF2A2A37 }; // Dithered metallic top-left cap highlight
+inline const juce::Colour kCapShadow    { 0xFF16161D }; // Dithered metallic bottom-right cap shadow
+inline const juce::Colour kFujiWhite    { 0xFFDCD7BA }; // Primary parchment framing & dial caps
+inline const juce::Colour kOldWhite     { 0xFFC8C093 }; // Secondary parchment bevels
+inline const juce::Colour kFujiGray     { 0xFF727169 }; // Muted text & Japanese sub-labels
+inline const juce::Colour kSpringGreen  { 0xFF98BB6C }; // Active radar & HP-style bars
+inline const juce::Colour kCrystalBlue  { 0xFF7E9CD8 }; // Active encoder rings & MP-style trace
+inline const juce::Colour kCarpYellow   { 0xFFE6C384 }; // Cursor triangle, latched gold & peak markers
 } // namespace kanagawa
 
-class WeissRackLookAndFeel final : public juce::LookAndFeel_V4
+class JrpgHardwareLookAndFeel final : public juce::LookAndFeel_V4
 {
 public:
-    WeissRackLookAndFeel();
+    JrpgHardwareLookAndFeel();
 
     juce::Font makeMonoFont (float size, bool bold = false) const;
+
+    // Shared pixel-snapped JRPG primitives (2px virtual pixel grid, zero smooth anti-aliasing)
+    static void drawSteppedWindow (juce::Graphics& g,
+                                   juce::Rectangle<int> bounds,
+                                   juce::Colour fillCol,
+                                   juce::Colour frameCol,
+                                   juce::Colour cornerCol);
+    static void drawPixelCursor (juce::Graphics& g, int x, int y, juce::Colour col);
 
     void drawRotarySlider (juce::Graphics& g,
                            int x, int y, int width, int height,
@@ -79,8 +86,8 @@ public:
                             const juce::Drawable* icon,
                             const juce::Colour* textColourToUse) override;
 
-    juce::Font getComboBoxFont (juce::ComboBox&) override { return makeMonoFont (10.5f); }
-    juce::Font getPopupMenuFont() override { return makeMonoFont (10.5f); }
+    juce::Font getComboBoxFont (juce::ComboBox&) override { return makeMonoFont (10.5f, true); }
+    juce::Font getPopupMenuFont() override { return makeMonoFont (10.5f, false); }
 
 private:
     juce::String monoTypefaceName;
@@ -111,7 +118,7 @@ private:
 
     void timerCallback() override;
 
-    void buildAnodizedGrainCache();
+    void buildDitherPatternCache();
     void rebuildLcdGridCache();
 
     void setupDial (juce::Slider& slider,
@@ -130,17 +137,15 @@ private:
     void loadUserPreset();
     juce::File getUserPresetDirectory() const;
 
-    void drawCornerBrackets (juce::Graphics& g, juce::Rectangle<float> r, float armLen, juce::Colour col) const;
-    void drawHardwareScrew (juce::Graphics& g, float cx, float cy) const;
     void drawBitmapLcdDisplay (juce::Graphics& g, juce::Rectangle<int> area) const;
     void drawDrawerBay (juce::Graphics& g) const;
     void drawHoverTooltip (juce::Graphics& g) const;
 
     SagCloudAudioProcessor& audioProcessor;
-    WeissRackLookAndFeel rackLnf;
+    JrpgHardwareLookAndFeel jrpgLnf;
 
-    // Cached offscreen textures (zero allocations inside paint())
-    juce::Image anodizedGrainImage;
+    // Pre-rendered offscreen pixel textures (zero allocations inside paint())
+    juce::Image ditherPatternImage;
     juce::Image lcdDotGridCache;
 
     // Header: BPM Input + Preset Browser
@@ -154,7 +159,7 @@ private:
     juce::TextButton   loadPresetBtn { "LOAD" };
     std::unique_ptr<juce::FileChooser> activeFileChooser;
 
-    // Row 1: Primary Machined Encoders + Drawer Toggles
+    // Row 1: Primary Bitmap Hardware Dials + Drawer Toggles
     juce::Slider sagSlider, cloudSlider, driftSlider, murkSlider;
     juce::Label  sagLabel,  cloudLabel,  driftLabel,  murkLabel;
     juce::TextButton sagDrawerBtn      { "+" };
@@ -162,7 +167,7 @@ private:
     juce::TextButton driftDrawerBtn    { "+" };
     juce::TextButton murkDrawerBtn     { "+" };
 
-    // Row 2: Utility Strip + Feedback / Half-Time Drawer Toggles + Broadcast Push-Buttons
+    // Row 2: Utility Strip + Feedback / Half-Time Drawer Toggles + JRPG Command Buttons
     juce::Slider mixSlider, feedbackSlider, outputSlider;
     juce::Label  mixLabel,  feedbackLabel,  outputLabel;
     juce::TextButton feedbackDrawerBtn { "+" };
@@ -228,16 +233,16 @@ private:
     std::unique_ptr<ComboAttach>  scratchPatternAttach, scratchSyncAttach;
     std::unique_ptr<ButtonAttach> hostBpmAttach;
 
-    // Layout geometry
+    // Layout geometry (all snapped cleanly to 2px virtual pixel grid)
     static constexpr int kWidth            = 720;
     static constexpr int kCollapsedHeight  = 472;
     static constexpr int kDrawer1RowHeight = 584;
     static constexpr int kDrawer2RowHeight = 656;
 
     ActiveDrawer activeDrawer = ActiveDrawer::None;
-    juce::Rectangle<int>   lcdArea;
-    juce::Rectangle<float> deckArea;
-    juce::Rectangle<float> drawerArea;
+    juce::Rectangle<int> lcdArea;
+    juce::Rectangle<int> deckArea;
+    juce::Rectangle<int> drawerArea;
 
     // Live LCD & radar telemetry (updated at lightweight 30 Hz)
     static constexpr uint32_t kScopePoints = 192;
