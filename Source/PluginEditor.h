@@ -132,12 +132,15 @@ private:
     SagCloudAudioProcessor& audioProcessor;
     KanagawaConsoleLookAndFeel consoleLnf;
 
-    // Header: Preset Browser
-    juce::TextButton prevPresetBtn { "<" };
-    juce::ComboBox   presetBox;
-    juce::TextButton nextPresetBtn { ">" };
-    juce::TextButton savePresetBtn { "SAVE" };
-    juce::TextButton loadPresetBtn { "LOAD" };
+    // Header: BPM Input + Preset Browser
+    juce::Label        bpmTitleLabel;
+    juce::Label        bpmValueEditor;
+    juce::ToggleButton hostBpmButton { "HOST" };
+    juce::TextButton   prevPresetBtn { "<" };
+    juce::ComboBox     presetBox;
+    juce::TextButton   nextPresetBtn { ">" };
+    juce::TextButton   savePresetBtn { "SAVE" };
+    juce::TextButton   loadPresetBtn { "LOAD" };
     std::unique_ptr<juce::FileChooser> activeFileChooser;
 
     // Row 1: Primary Machined Dials + Drawer Toggles
@@ -187,8 +190,8 @@ private:
     juce::ToggleButton halfTimeReverseButton { "REVERSE" };
 
     juce::Slider scratchMixSlider, scratchRateSlider, scratchDepthSlider;
-    juce::Label  scratchMixLabel,  scratchPatternLabel, scratchRateLabel, scratchDepthLabel;
-    juce::ComboBox scratchPatternBox;
+    juce::Label  scratchMixLabel,  scratchPatternLabel, scratchSyncLabel, scratchRateLabel, scratchDepthLabel;
+    juce::ComboBox scratchPatternBox, scratchSyncBox;
 
     // APVTS Attachments
     using SliderAttach = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -211,7 +214,8 @@ private:
     std::unique_ptr<ComboAttach>  halfTimeRatioAttach;
     std::unique_ptr<ButtonAttach> halfTimeReverseAttach;
     std::unique_ptr<SliderAttach> scratchMixAttach, scratchRateAttach, scratchDepthAttach;
-    std::unique_ptr<ComboAttach>  scratchPatternAttach;
+    std::unique_ptr<ComboAttach>  scratchPatternAttach, scratchSyncAttach;
+    std::unique_ptr<ButtonAttach> hostBpmAttach;
 
     // Layout geometry
     static constexpr int kWidth            = 720;

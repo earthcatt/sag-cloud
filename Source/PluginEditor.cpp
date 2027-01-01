@@ -289,6 +289,38 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     setLookAndFeel (&consoleLnf);
     setSize (kWidth, kCollapsedHeight);
 
+    // --- Header: Editable BPM Input + Host Sync ---
+    bpmTitleLabel.setText ("BPM", juce::dontSendNotification);
+    bpmTitleLabel.setJustificationType (juce::Justification::centredRight);
+    bpmTitleLabel.setFont (consoleLnf.makeMonoFont (9.5f));
+    bpmTitleLabel.setColour (juce::Label::textColourId, kanagawa::kFujiGray);
+    addAndMakeVisible (bpmTitleLabel);
+
+    bpmValueEditor.setEditable (true, true, false);
+    bpmValueEditor.setJustificationType (juce::Justification::centred);
+    bpmValueEditor.setFont (consoleLnf.makeMonoFont (10.5f, true));
+    bpmValueEditor.setColour (juce::Label::backgroundColourId, kanagawa::kSumiInk1);
+    bpmValueEditor.setColour (juce::Label::outlineColourId, kanagawa::kSumiInk4);
+    bpmValueEditor.setColour (juce::Label::textColourId, kanagawa::kFujiWhite);
+    bpmValueEditor.setColour (juce::Label::backgroundWhenEditingColourId, kanagawa::kSumiInk0);
+    bpmValueEditor.setColour (juce::Label::outlineWhenEditingColourId, kanagawa::kCarpYellow);
+    bpmValueEditor.setColour (juce::Label::textWhenEditingColourId, kanagawa::kCarpYellow);
+    bpmValueEditor.setText ("120.0", juce::dontSendNotification);
+    bpmValueEditor.onTextChange = [this]
+    {
+        const double parsed = bpmValueEditor.getText().getDoubleValue();
+        const float clamped = static_cast<float> (std::clamp (parsed > 0.0 ? parsed : 120.0, 40.0, 240.0));
+        if (auto* param = audioProcessor.getAPVTS().getParameter ("manualBpm"))
+            param->setValueNotifyingHost (param->convertTo0to1 (clamped));
+        bpmValueEditor.setText (juce::String (clamped, 1), juce::dontSendNotification);
+    };
+    addAndMakeVisible (bpmValueEditor);
+    tooltipMap[&bpmValueEditor] = "BPM // click to type tempo (40-240 BPM) for scratch & skip sync";
+
+    hostBpmButton.setClickingTogglesState (true);
+    addAndMakeVisible (hostBpmButton);
+    tooltipMap[&hostBpmButton] = "HOST // latch to follow DAW tempo instead of manual BPM";
+
     // --- Header Preset Browser ---
     prevPresetBtn.onClick = [this] { cyclePreset (-1); };
     nextPresetBtn.onClick = [this] { cyclePreset (1); };
@@ -443,6 +475,16 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     addChildComponent (scratchPatternBox);
     tooltipMap[&scratchPatternBox] = "PATTERN // scrub curve fired by automation scratchTrigger";
 
+    scratchSyncLabel.setText ("SYNC", juce::dontSendNotification);
+    scratchSyncLabel.setJustificationType (juce::Justification::centred);
+    scratchSyncLabel.setFont (consoleLnf.makeMonoFont (9.0f));
+    scratchSyncLabel.setColour (juce::Label::textColourId, kanagawa::kFujiGray);
+    addChildComponent (scratchSyncLabel);
+
+    scratchSyncBox.addItemList ({ "Free (Hz)", "1/2", "1/4", "1/8", "1/16", "1/8T" }, 1);
+    addChildComponent (scratchSyncBox);
+    tooltipMap[&scratchSyncBox] = "SYNC // locks scratch pattern rate to BPM note division or Free Hz";
+
     updateDrawerVisibility();
 
     // --- Bind all APVTS Attachments ---
@@ -502,8 +544,10 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
 
     scratchMixAttach     = std::make_unique<SliderAttach> (apvts, "scratchMix",     scratchMixSlider);
     scratchPatternAttach = std::make_unique<ComboAttach>  (apvts, "scratchPattern", scratchPatternBox);
+    scratchSyncAttach    = std::make_unique<ComboAttach>  (apvts, "scratchSync",    scratchSyncBox);
     scratchRateAttach    = std::make_unique<SliderAttach> (apvts, "scratchRate",    scratchRateSlider);
     scratchDepthAttach   = std::make_unique<SliderAttach> (apvts, "scratchDepth",   scratchDepthSlider);
+    hostBpmAttach        = std::make_unique<ButtonAttach> (apvts, "hostBpmSync",    hostBpmButton);
 
     scopeSamples.fill (0.0f);
     grainPos.fill (0.5f);
@@ -634,6 +678,7 @@ void SagCloudAudioProcessorEditor::updateDrawerVisibility()
 
     scratchMixSlider.setVisible (showHt);   scratchMixLabel.setVisible (showHt);
     scratchPatternBox.setVisible (showHt);  scratchPatternLabel.setVisible (showHt);
+    scratchSyncBox.setVisible (showHt);     scratchSyncLabel.setVisible (showHt);
     scratchRateSlider.setVisible (showHt);  scratchRateLabel.setVisible (showHt);
     scratchDepthSlider.setVisible (showHt); scratchDepthLabel.setVisible (showHt);
 }
@@ -705,6 +750,17 @@ void SagCloudAudioProcessorEditor::timerCallback()
     currentGlideRatio     = tel.glideRatio.load (std::memory_order_relaxed);
     scratchActiveVisual   = tel.scratchActive.load (std::memory_order_relaxed);
     scratchVelocityVisual = tel.scratchVelocity.load (std::memory_order_relaxed);
+
+    // Sync editable BPM readout when user is not typing
+    if (! bpmValueEditor.isBeingEdited())
+    {
+        if (auto* p = audioProcessor.getAPVTS().getRawParameterValue ("manualBpm"))
+        {
+            const juce::String targetText (p->load (std::memory_order_relaxed), 1);
+            if (bpmValueEditor.getText() != targetText)
+                bpmValueEditor.setText (targetText, juce::dontSendNotification);
+        }
+    }
 
     // Advance rotating radar sweep arm:
     // - Smoothly ramps speed with Glide ratio (instead of snapping on Half-Time toggle)
@@ -820,6 +876,11 @@ void SagCloudAudioProcessorEditor::resized()
 {
     constexpr int pad = 16;
     constexpr int headerH = 38;
+
+    // Header middle: [BPM] [120.0] [HOST]
+    bpmTitleLabel.setBounds  (170, 8, 30, 22);
+    bpmValueEditor.setBounds (204, 8, 56, 22);
+    hostBpmButton.setBounds  (264, 8, 56, 22);
 
     // Header right: Preset Browser [<] [ComboBox] [>] [SAVE] [LOAD]
     int rx = getWidth() - pad;
@@ -972,15 +1033,19 @@ void SagCloudAudioProcessorEditor::resized()
         halfTimeReverseButton.setBounds (c4 - 46, dY1 + 10, 92, 28);
     }
 
-    placeRowDial (dY2, 0, 4, scratchMixSlider, scratchMixLabel);
+    placeRowDial (dY2, 0, 5, scratchMixSlider, scratchMixLabel);
     {
-        const int slotW = dW / 4;
+        const int slotW = dW / 5;
         const int c1 = dX + 1 * slotW + slotW / 2;
-        scratchPatternBox.setBounds   (c1 - 58, dY2 + 12, 116, 24);
+        scratchPatternBox.setBounds   (c1 - 54, dY2 + 12, 108, 24);
         scratchPatternLabel.setBounds (c1 - 44, dY2 + dDial, 88, 14);
+
+        const int c2 = dX + 2 * slotW + slotW / 2;
+        scratchSyncBox.setBounds      (c2 - 46, dY2 + 12, 92, 24);
+        scratchSyncLabel.setBounds    (c2 - 40, dY2 + dDial, 80, 14);
     }
-    placeRowDial (dY2, 2, 4, scratchRateSlider,  scratchRateLabel);
-    placeRowDial (dY2, 3, 4, scratchDepthSlider, scratchDepthLabel);
+    placeRowDial (dY2, 3, 5, scratchRateSlider,  scratchRateLabel);
+    placeRowDial (dY2, 4, 5, scratchDepthSlider, scratchDepthLabel);
 }
 
 void SagCloudAudioProcessorEditor::drawCornerBrackets (juce::Graphics& g,

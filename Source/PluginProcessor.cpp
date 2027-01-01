@@ -60,9 +60,14 @@ constexpr const char* kParamHalfTimeMix     = "halfTimeMix";
 constexpr const char* kParamScratchTrigger  = "scratchTrigger";
 constexpr const char* kParamScratchPosition = "scratchPosition";
 constexpr const char* kParamScratchPattern  = "scratchPattern";
+constexpr const char* kParamScratchSync     = "scratchSync";
 constexpr const char* kParamScratchRate     = "scratchRate";
 constexpr const char* kParamScratchDepth    = "scratchDepth";
 constexpr const char* kParamScratchMix      = "scratchMix";
+
+// Tempo / BPM params
+constexpr const char* kParamManualBpm       = "manualBpm";
+constexpr const char* kParamHostBpmSync     = "hostBpmSync";
 
 // FEEDBACK drawer params
 constexpr const char* kParamFbDelay = "fbDelay";
@@ -155,9 +160,13 @@ SagCloudAudioProcessor::SagCloudAudioProcessor()
     scratchTriggerParam  = apvts.getRawParameterValue (kParamScratchTrigger);
     scratchPositionParam = apvts.getRawParameterValue (kParamScratchPosition);
     scratchPatternParam  = apvts.getRawParameterValue (kParamScratchPattern);
+    scratchSyncParam     = apvts.getRawParameterValue (kParamScratchSync);
     scratchRateParam     = apvts.getRawParameterValue (kParamScratchRate);
     scratchDepthParam    = apvts.getRawParameterValue (kParamScratchDepth);
     scratchMixParam      = apvts.getRawParameterValue (kParamScratchMix);
+
+    manualBpmParam       = apvts.getRawParameterValue (kParamManualBpm);
+    hostBpmSyncParam     = apvts.getRawParameterValue (kParamHostBpmSync);
 
     fbDelayParam = apvts.getRawParameterValue (kParamFbDelay);
     fbHpfParam   = apvts.getRawParameterValue (kParamFbHpf);
@@ -304,12 +313,23 @@ juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::crea
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { kParamScratchPattern, 1 }, "Scratch Pattern",
         juce::StringArray { "Rewind Dip", "Baby Scratch", "Drag Stop" }, 0));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { kParamScratchSync, 1 }, "Scratch Sync",
+        juce::StringArray { "Free (Hz)", "1/2", "1/4", "1/8", "1/16", "1/8T" }, 3));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kParamScratchRate, 1 }, "Scratch Rate", juce::NormalisableRange<float> (0.25f, 4.0f, 0.01f, 0.7f), 1.5f, rateAttrs));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kParamScratchDepth, 1 }, "Scratch Depth", juce::NormalisableRange<float> (20.0f, 250.0f, 1.0f), 120.0f, msAttrs));
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { kParamScratchMix, 1 }, "Scratch Mix", juce::NormalisableRange<float> (0.0f, 1.0f, 0.001f), 1.0f, pctAttrs));
+
+    auto bpmAttrs = juce::AudioParameterFloatAttributes()
+        .withStringFromValueFunction ([] (float v, int) { return juce::String (v, 1) + " BPM"; });
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { kParamManualBpm, 1 }, "BPM", juce::NormalisableRange<float> (40.0f, 240.0f, 0.1f), 120.0f, bpmAttrs));
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { kParamHostBpmSync, 1 }, "Host BPM Sync", false));
 
     // FEEDBACK Drawer
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
@@ -393,6 +413,7 @@ void SagCloudAudioProcessor::prepareToPlay (double sampleRate, int /*samplesPerB
     initSmooth (scratchRateSmooth,    scratchRateParam->load());
     initSmooth (scratchDepthSmooth,   scratchDepthParam->load());
     initSmooth (scratchMixSmooth,     scratchMixParam->load());
+    initSmooth (bpmSmooth,            manualBpmParam->load());
     initSmooth (fbDelaySmooth,        fbDelayParam->load());
     initSmooth (fbHpfSmooth,          fbHpfParam->load());
     initSmooth (fbLpfSmooth,          fbLpfParam->load());
@@ -487,6 +508,26 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     const bool halfTimeReverse = halfTimeReverseParam->load (std::memory_order_relaxed) > 0.5f;
     const bool scratchTrigger  = scratchTriggerParam->load (std::memory_order_relaxed) > 0.5f;
     const int  scratchPattern  = juce::roundToInt (scratchPatternParam->load (std::memory_order_relaxed));
+    const int  scratchSyncMode = juce::roundToInt (scratchSyncParam->load (std::memory_order_relaxed));
+    const bool useHostBpm      = hostBpmSyncParam->load (std::memory_order_relaxed) > 0.5f;
+
+    float targetBpm = manualBpmParam->load (std::memory_order_relaxed);
+    if (useHostBpm)
+    {
+        if (auto* ph = getPlayHead())
+        {
+            if (const auto pos = ph->getPosition())
+            {
+                if (const auto hostBpm = pos->getBpm())
+                    targetBpm = static_cast<float> (std::clamp (*hostBpm, 40.0, 240.0));
+            }
+        }
+    }
+    bpmSmooth.setTargetValue (targetBpm);
+
+    // Note-division multipliers (cycles per beat): Free=0, 1/2=0.5, 1/4=1.0, 1/8=2.0, 1/16=4.0, 1/8T=3.0
+    static constexpr float kSyncMults[6] = { 0.0f, 0.5f, 1.0f, 2.0f, 4.0f, 3.0f };
+    const float syncMult = kSyncMults[std::clamp (scratchSyncMode, 0, 5)];
     const bool freezeEnabled   = cloudFreezeParam->load (std::memory_order_relaxed) > 0.5f;
     const int  cloudDensity    = juce::roundToInt (cloudDensityParam->load (std::memory_order_relaxed));
     const int  cloudInterval   = juce::roundToInt (cloudIntervalParam->load (std::memory_order_relaxed));
@@ -529,7 +570,9 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
         const float glideMs     = glideTimeSmooth.getNextValue();
         const float htMix       = halfTimeMixSmooth.getNextValue();
         const float scrPos      = scratchPosSmooth.getNextValue();
-        const float scrRate     = scratchRateSmooth.getNextValue();
+        const float activeBpm   = bpmSmooth.getNextValue();
+        const float freeRate    = scratchRateSmooth.getNextValue();
+        const float scrRate     = (syncMult > 0.0f) ? ((activeBpm / 60.0f) * syncMult) : freeRate;
         const float scrDepth    = scratchDepthSmooth.getNextValue();
         const float scrMix      = scratchMixSmooth.getNextValue();
         const float fbDelayMs   = fbDelaySmooth.getNextValue();
@@ -580,7 +623,7 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
                                      driftModulator.getGrainPitchRatioR(),
                                      cloudSize, cloudDensity, cloudInterval,
                                      cloudSpread, freezeEnabled,
-                                     cloudScat, cloudSmear, cloudSkip, glideMs);
+                                     cloudScat, cloudSmear, cloudSkip, glideMs, activeBpm);
 
         // 5. Drift (Slow Random Pitch Wobble with stage MIX)
         driftModulator.processDelay (L, R, driftVal, driftMix);

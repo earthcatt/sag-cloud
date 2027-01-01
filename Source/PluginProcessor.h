@@ -184,9 +184,14 @@ private:
     std::atomic<float>* scratchTriggerParam = nullptr;
     std::atomic<float>* scratchPositionParam = nullptr;
     std::atomic<float>* scratchPatternParam = nullptr;
+    std::atomic<float>* scratchSyncParam = nullptr;
     std::atomic<float>* scratchRateParam = nullptr;
     std::atomic<float>* scratchDepthParam = nullptr;
     std::atomic<float>* scratchMixParam = nullptr;
+
+    // Tempo / BPM raw parameter pointers
+    std::atomic<float>* manualBpmParam = nullptr;
+    std::atomic<float>* hostBpmSyncParam = nullptr;
 
     // FEEDBACK drawer raw parameter pointers
     std::atomic<float>* fbDelayParam = nullptr;
@@ -205,6 +210,7 @@ private:
     juce::SmoothedValue<float> murkLrOffsetSmooth, murkMixSmooth;
     juce::SmoothedValue<float> halfTimeWindowSmooth, glideTimeSmooth, halfTimeMixSmooth;
     juce::SmoothedValue<float> scratchPosSmooth, scratchRateSmooth, scratchDepthSmooth, scratchMixSmooth;
+    juce::SmoothedValue<float> bpmSmooth;
     juce::SmoothedValue<float> fbDelaySmooth, fbHpfSmooth, fbLpfSmooth, fbMixSmooth;
     juce::SmoothedValue<float> mixSmooth, feedbackSmooth, outputGainSmooth;
 

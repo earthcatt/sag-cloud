@@ -75,8 +75,10 @@ public:
                                float scatter,
                                float smear,
                                float skipChance,
-                               float glideTimeMs) noexcept
+                               float glideTimeMs,
+                               float activeBpm = 120.0f) noexcept
     {
+        currentBpm = std::clamp (activeBpm, 40.0f, 240.0f);
         if (! freezeEnabled)
         {
             bufL[static_cast<size_t> (writePos)] = left;
@@ -252,10 +254,11 @@ private:
         const float posNorm = evenNorm * (1.0f - scat) + nextRand01() * scat;
         float startDelay = extraAdvance + posNorm * (maxStartDelay - extraAdvance);
 
-        // Skip Chance: quantized 1/16 (~125 ms) or 1/8 (~250 ms) forward/backward slip while staying tonal
+        // Skip Chance: BPM-synced 1/16 or 1/8 forward/backward slip while staying tonal
         if (nextRand01() < std::clamp (skipChance, 0.0f, 1.0f))
         {
-            const float slipMs = (nextRand01() < 0.5f) ? 125.0f : 250.0f;
+            const float sixteenthMs = 15000.0f / std::max (40.0f, currentBpm);
+            const float slipMs = (nextRand01() < 0.5f) ? sixteenthMs : (sixteenthMs * 2.0f);
             const float dir = (nextRand01() < 0.5f) ? 1.0f : -1.0f;
             startDelay = std::clamp (startDelay + dir * slipMs * 0.001f * static_cast<float> (sampleRate),
                                      extraAdvance, maxStartDelay);
@@ -296,6 +299,7 @@ private:
     float recordLength = 44100.0f;
 
     int lastIntervalMode = kOctPlusFifth;
+    float currentBpm = 120.0f;
     std::array<Grain, kNumGrains> grains {};
     uint32_t rngState = 0x5A9C10D3u;
 };
