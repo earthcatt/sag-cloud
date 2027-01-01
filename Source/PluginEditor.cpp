@@ -1798,45 +1798,7 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
         setPixel (headCenterCol, headRow - 2, spark);
     }
 
-    // --- 1b. Swaying Pixel Wildflowers (under the tape ribbon) ---
-    // 4 minimalist stalks (6-10 virtual px tall), #98BB6C stems, #E6C384 / #DCD7BA petals.
-    // Sway follows DRIFT LFO (wider with DIM I/II), droop slightly on SAG peaks, pause on FREEZE.
-    static constexpr int kFlowerCols[4]    = { 28, 50, 84, 108 };
-    static constexpr int kFlowerHeights[4] = { 7, 9, 8, 6 };
-    const int groundRow = rows - 2;
-    const int sagDroopPx = juce::roundToInt (smoothedSagVisual * 2.0f);
-
-    for (int f = 0; f < 4; ++f)
-    {
-        const int baseCol = kFlowerCols[f];
-        const int h = std::max (4, kFlowerHeights[f] - sagDroopPx);
-        const float phaseOff = static_cast<float> (f) * 0.45f;
-        const float swayPx = (flowerSwayState * 3.2f) + std::sin (phaseOff) * flowerSwayState * 0.8f;
-
-        int tipCol = baseCol;
-        int tipRow = groundRow - h;
-        for (int s = 0; s < h; ++s)
-        {
-            const float frac = static_cast<float> (s) / static_cast<float> (std::max (1, h - 1));
-            const int sc = baseCol + juce::roundToInt (swayPx * frac * frac);
-            const int sr = groundRow - s;
-            setPixel (sc, sr, vbloom::kSpringGreen.withAlpha (0.85f));
-            if (s == h - 1)
-            {
-                tipCol = sc;
-                tipRow = sr;
-            }
-        }
-
-        // Minimalist pixel blossom (petals in #E6C384 sunlit gold / #DCD7BA parchment)
-        const juce::Colour petalCol = (f % 2 == 0) ? vbloom::kSunlitGold : vbloom::kScreenText;
-        setPixel (tipCol,     tipRow - 1, petalCol);
-        setPixel (tipCol - 1, tipRow,     petalCol);
-        setPixel (tipCol + 1, tipRow,     petalCol);
-        setPixel (tipCol,     tipRow,     vbloom::kSunlitGold);
-    }
-
-    // --- 1c. Reactive Tape Cracks (scales with MURK Wear + SAG Drive; 0% wear = clean tape) ---
+    // --- 1b. Reactive Tape Cracks (on the tape ribbon & reels; 0% wear = clean tape) ---
     const float wearAmt = static_cast<float> (murkWearSlider.getValue());
     if (wearAmt > 0.01f)
     {
@@ -1861,6 +1823,186 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
                 setPixel (cx + 2, cy + 1, vbloom::kBorderDark);
                 setPixel (cx + 3, cy + 2, crackCol);
             }
+        }
+    }
+
+    // --- 1c. Overgrown Pixel Wildflower Scenery (overlapping the tape ribbon & reels) ---
+    // Drawn in front of the tape transport so the reels & ribbon sit inside a swaying pixel meadow.
+    // Sway follows DRIFT LFO (wider with DIM I/II), stems droop on SAG peaks, pause on FREEZE.
+    const int groundRow = rows - 1;
+    const int sagDroopPx = juce::roundToInt (smoothedSagVisual * 3.5f);
+
+    // Subtle swaying pixel grass blades along the bottom meadow floor
+    for (int c = 3; c < dividerCol - 3; c += 3)
+    {
+        const int bladeH = 2 + ((c * 7) % 4);
+        const int lean = juce::roundToInt (flowerSwayState * 1.4f);
+        for (int b = 0; b < bladeH; ++b)
+        {
+            const int bc = c + ((b >= bladeH - 1) ? lean : 0);
+            const float alpha = (b == 0) ? 0.55f : 0.42f;
+            setPixel (bc, groundRow - b, vbloom::kSpringGreen.withAlpha (alpha));
+        }
+    }
+
+    struct SceneryFlower
+    {
+        int baseCol;
+        int height;
+        int style;     // 0 = large sunlit daisy, 1 = tall parchment wildflower, 2 = medium bud/tulip
+        float phase;
+        float swayMul;
+    };
+
+    static constexpr SceneryFlower kFlowers[7] = {
+        {  12, 24, 1, 0.00f, 1.05f }, // left foreground overlapping left roller & slant
+        {  28, 15, 2, 0.90f, 0.75f }, // left-mid companion bud
+        {  46, 31, 0, 1.55f, 1.25f }, // tall hero daisy overlapping tape ribbon & reel gap
+        {  65, 21, 1, 2.30f, 0.95f }, // center bloom rising across waveform & head
+        {  87, 29, 0, 3.10f, 1.20f }, // right-center tall hero daisy overlapping tape
+        { 104, 16, 2, 4.00f, 0.80f }, // right-mid companion bud
+        { 121, 23, 1, 4.85f, 1.00f }  // right foreground overlapping right roller & slant
+    };
+
+    for (const auto& fl : kFlowers)
+    {
+        const int h = std::max (8, fl.height - sagDroopPx);
+        const float swayPx = (flowerSwayState * 4.2f * fl.swayMul)
+                           + std::sin (fl.phase) * flowerSwayState * 1.1f;
+
+        int tipCol = fl.baseCol;
+        int tipRow = groundRow - h;
+
+        // Draw curved organic stem with subtle dark backdrop for clean foreground overlap
+        for (int s = 0; s < h; ++s)
+        {
+            const float frac = static_cast<float> (s) / static_cast<float> (std::max (1, h - 1));
+            const int sc = fl.baseCol + juce::roundToInt (swayPx * frac * frac);
+            const int sr = groundRow - s;
+
+            // Subtle dark edge next to upper stem so it separates cleanly from the blue waveform
+            if (s > 6)
+                setPixel (sc + 1, sr, vbloom::kScreenWell.withAlpha (0.75f));
+
+            const juce::Colour stemCol = (s < 5) ? vbloom::kSpringGreen.withAlpha (0.72f)
+                                                 : vbloom::kSpringGreen.withAlpha (0.94f);
+            setPixel (sc, sr, stemCol);
+            // Slightly thicker base for tall hero stalks
+            if (fl.height >= 24 && s < 6)
+                setPixel (sc - 1, sr, vbloom::kSpringGreen.withAlpha (0.60f));
+
+            // Pixel leaves branching off along the stem
+            if (s == h / 3)
+            {
+                const int dir = (fl.baseCol % 2 == 0) ? -1 : 1;
+                setPixel (sc + dir * 1, sr,     vbloom::kSpringGreen.withAlpha (0.90f));
+                setPixel (sc + dir * 2, sr - 1, vbloom::kSpringGreen.withAlpha (0.85f));
+                setPixel (sc + dir * 3, sr - 1, vbloom::kSpringGreen.withAlpha (0.78f));
+                setPixel (sc + dir * 2, sr,     vbloom::kSpringGreen.withAlpha (0.65f));
+            }
+            if (fl.height >= 20 && s == (h * 2) / 3)
+            {
+                const int dir = (fl.baseCol % 2 == 0) ? 1 : -1;
+                setPixel (sc + dir * 1, sr,     vbloom::kSpringGreen.withAlpha (0.92f));
+                setPixel (sc + dir * 2, sr - 1, vbloom::kSpringGreen.withAlpha (0.86f));
+                setPixel (sc + dir * 3, sr - 2, vbloom::kSpringGreen.withAlpha (0.78f));
+                setPixel (sc + dir * 1, sr - 1, vbloom::kSpringGreen.withAlpha (0.72f));
+            }
+
+            if (s == h - 1)
+            {
+                tipCol = sc;
+                tipRow = sr;
+            }
+        }
+
+        // Draw multi-pixel blossom head with dark silhouette halo so it pops over the tape
+        if (fl.style == 0)
+        {
+            // Large 9x9 Sunlit Daisy (#E6C384 outer petals, #DCD7BA inner highlights, dark center)
+            for (int dy = -4; dy <= 4; ++dy)
+                for (int dx = -4; dx <= 4; ++dx)
+                    if (dx * dx + dy * dy <= 16)
+                        setPixel (tipCol + dx, tipRow + dy, vbloom::kScreenWell.withAlpha (0.82f));
+
+            const juce::Colour outerPetal = vbloom::kSunlitGold;
+            const juce::Colour innerPetal = vbloom::kScreenText;
+
+            // Cardinal petals (3 px long)
+            for (int d = 1; d <= 3; ++d)
+            {
+                const juce::Colour pc = (d == 1) ? innerPetal : outerPetal;
+                setPixel (tipCol,     tipRow - d, pc);
+                setPixel (tipCol,     tipRow + d, pc);
+                setPixel (tipCol - d, tipRow,     pc);
+                setPixel (tipCol + d, tipRow,     pc);
+            }
+            // Wider petal lobes on cardinal tips
+            setPixel (tipCol - 1, tipRow - 2, outerPetal);
+            setPixel (tipCol + 1, tipRow - 2, outerPetal);
+            setPixel (tipCol - 1, tipRow + 2, outerPetal);
+            setPixel (tipCol + 1, tipRow + 2, outerPetal);
+            setPixel (tipCol - 2, tipRow - 1, outerPetal);
+            setPixel (tipCol - 2, tipRow + 1, outerPetal);
+            setPixel (tipCol + 2, tipRow - 1, outerPetal);
+            setPixel (tipCol + 2, tipRow + 1, outerPetal);
+            // Diagonal petals
+            setPixel (tipCol - 2, tipRow - 2, innerPetal.withAlpha (0.90f));
+            setPixel (tipCol + 2, tipRow - 2, innerPetal.withAlpha (0.90f));
+            setPixel (tipCol - 2, tipRow + 2, innerPetal.withAlpha (0.90f));
+            setPixel (tipCol + 2, tipRow + 2, innerPetal.withAlpha (0.90f));
+            setPixel (tipCol - 3, tipRow - 3, outerPetal.withAlpha (0.85f));
+            setPixel (tipCol + 3, tipRow - 3, outerPetal.withAlpha (0.85f));
+            setPixel (tipCol - 3, tipRow + 3, outerPetal.withAlpha (0.85f));
+            setPixel (tipCol + 3, tipRow + 3, outerPetal.withAlpha (0.85f));
+
+            // Center pollen core
+            setPixel (tipCol, tipRow, vbloom::kScreenWell);
+            setPixel (tipCol - 1, tipRow - 1, vbloom::kSunlitGold);
+            setPixel (tipCol + 1, tipRow + 1, vbloom::kSunlitGold);
+        }
+        else if (fl.style == 1)
+        {
+            // 7x7 Parchment Wildflower / Cupped Blossom (#DCD7BA petals, #E6C384 warm core)
+            for (int dy = -3; dy <= 3; ++dy)
+                for (int dx = -3; dx <= 3; ++dx)
+                    if (dx * dx + dy * dy <= 10)
+                        setPixel (tipCol + dx, tipRow + dy, vbloom::kScreenWell.withAlpha (0.82f));
+
+            // Calyx base
+            setPixel (tipCol - 1, tipRow + 2, vbloom::kSpringGreen);
+            setPixel (tipCol,     tipRow + 2, vbloom::kSpringGreen);
+            setPixel (tipCol + 1, tipRow + 2, vbloom::kSpringGreen);
+
+            // Cupped petals
+            for (int dx = -2; dx <= 2; ++dx)
+                setPixel (tipCol + dx, tipRow + 1, vbloom::kScreenText);
+            for (int dx = -2; dx <= 2; ++dx)
+                setPixel (tipCol + dx, tipRow, (std::abs (dx) <= 1) ? vbloom::kSunlitGold : vbloom::kScreenText);
+            setPixel (tipCol - 2, tipRow - 1, vbloom::kScreenText);
+            setPixel (tipCol,     tipRow - 1, vbloom::kSunlitGold);
+            setPixel (tipCol + 2, tipRow - 1, vbloom::kScreenText);
+            setPixel (tipCol - 2, tipRow - 2, vbloom::kScreenText.withAlpha (0.90f));
+            setPixel (tipCol,     tipRow - 2, vbloom::kScreenText);
+            setPixel (tipCol + 2, tipRow - 2, vbloom::kScreenText.withAlpha (0.90f));
+        }
+        else
+        {
+            // 5x5 Companion Bud (#E6C384 & #DCD7BA)
+            for (int dy = -2; dy <= 2; ++dy)
+                for (int dx = -2; dx <= 2; ++dx)
+                    if (dx * dx + dy * dy <= 5)
+                        setPixel (tipCol + dx, tipRow + dy, vbloom::kScreenWell.withAlpha (0.80f));
+
+            setPixel (tipCol - 1, tipRow + 1, vbloom::kSpringGreen);
+            setPixel (tipCol,     tipRow + 1, vbloom::kSpringGreen);
+            setPixel (tipCol + 1, tipRow + 1, vbloom::kSpringGreen);
+            setPixel (tipCol - 1, tipRow,     vbloom::kSunlitGold);
+            setPixel (tipCol,     tipRow,     vbloom::kScreenText);
+            setPixel (tipCol + 1, tipRow,     vbloom::kSunlitGold);
+            setPixel (tipCol - 1, tipRow - 1, vbloom::kSunlitGold.withAlpha (0.90f));
+            setPixel (tipCol,     tipRow - 2, vbloom::kScreenText);
+            setPixel (tipCol + 1, tipRow - 1, vbloom::kSunlitGold.withAlpha (0.90f));
         }
     }
 
