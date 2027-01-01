@@ -11,29 +11,36 @@
 
 namespace vbloom
 {
-// Desert Copper / Rust Umber Dystopian Hardware Palette (#c38452 #e3c099 #6b3e2e #a1785c #ccb494 #795644)
-inline const juce::Colour kSunlitCream   { 0xFF6B3E2E }; // Outer chassis — deep espresso rust umber
-inline const juce::Colour kParchment     { 0xFF4B2B20 }; // Recessed module panels & drawers
-inline const juce::Colour kBevelLight    { 0xFF795644 }; // Warm earth brown bevel & hover fill
-inline const juce::Colour kCapShadow     { 0xFF331C14 }; // Dial cap bottom-right shadow
-inline const juce::Colour kBorderDark    { 0xFFA1785C }; // Dusty terracotta outer borders & hairlines
-inline const juce::Colour kBorderMid     { 0xFF795644 }; // Earth brown secondary ticks & grid dividers
-inline const juce::Colour kInkPrimary    { 0xFFE3C099 }; // Sun-bleached sand primary typography & needles
-inline const juce::Colour kInkMuted      { 0xFFCCB494 }; // Warm desert khaki muted labels
+// Deep Espresso Charcoal + Warm Cream Knobs + Muted Kanagawa Sunset Accents
+inline const juce::Colour kSunlitCream   { 0xFF241F1D }; // Outer chassis — deep warm espresso charcoal
+inline const juce::Colour kParchment     { 0xFF1C1817 }; // Recessed module panels & drawers
+inline const juce::Colour kBevelLight    { 0xFF2F2926 }; // Inactive matte button fill & subtle bevel
+inline const juce::Colour kCapShadow     { 0xFF181413 }; // Recessed seams & dark ink on gold/cream
+inline const juce::Colour kBorderDark    { 0xFF3A322E }; // Crisp 1px structural borders
+inline const juce::Colour kBorderMid     { 0xFF2A2422 }; // Subtle dividers & unlit ticks
+inline const juce::Colour kInkPrimary    { 0xFFEAE4D3 }; // High-contrast parchment English & Bangla () labels
+inline const juce::Colour kInkMuted      { 0xFFA89F91 }; // Secondary readable labels
 
-// Deep Roasted Espresso Screen Well & Dark Text on Copper/Sand Accents
-inline const juce::Colour kScreenWell    { 0xFF2B1812 }; // Deep recessed HUD & dark ink on copper fill
-inline const juce::Colour kScreenShadow  { 0xFF1C0F0B };
-inline const juce::Colour kScreenLip     { 0xFF795644 };
-inline const juce::Colour kScreenFrame   { 0xFFA1785C };
-inline const juce::Colour kScreenText    { 0xFFE3C099 };
-inline const juce::Colour kScreenMuted   { 0xFFA1785C };
+// Warm Cream Tactile Knob Cap Colors
+inline const juce::Colour kKnobCream     { 0xFFE8E1C8 }; // Matte warm cream circular knob body
+inline const juce::Colour kKnobHi        { 0xFFF2ECDA }; // Top-left cream highlight & live readout text
+inline const juce::Colour kKnobShd       { 0xFFB5AA92 }; // Bottom-right cream shadow
+inline const juce::Colour kDarkInk       { 0xFF181413 }; // Crisp dark ink pointer needle & latched text
 
-// Warm Copper / Sand / Parchment Accents
-inline const juce::Colour kSpringGreen   { 0xFFE3C099 }; // Active LEDs, SAG bar & freeze shimmer (sand glow)
-inline const juce::Colour kCrystalBlue   { 0xFFCCB494 }; // MIX bar & inspector accent (warm parchment)
-inline const juce::Colour kSunlitGold    { 0xFFC38452 }; // Warm copper / burnt ochre — latched fills & sparks
-inline const juce::Colour kDeepGold      { 0xFFC38452 }; // Active encoder progress ticks
+// Deep Screen Well & Telemetry Bar (#161314)
+inline const juce::Colour kScreenWell    { 0xFF161314 }; // Deep telemetry strip & darkest silhouettes
+inline const juce::Colour kScreenShadow  { 0xFF100D0E };
+inline const juce::Colour kScreenLip     { 0xFF3A322E };
+inline const juce::Colour kScreenFrame   { 0xFF3A322E };
+inline const juce::Colour kScreenText    { 0xFFF2ECDA };
+inline const juce::Colour kScreenMuted   { 0xFFA89F91 };
+
+// Muted Kanagawa Functional Accents
+inline const juce::Colour kSpringGreen   { 0xFF98BB6C }; // Active status LEDs & normal meter bars
+inline const juce::Colour kCrystalBlue   { 0xFF98BB6C }; // Normal meter segments (shifts to gold/rose at peak)
+inline const juce::Colour kSunlitGold    { 0xFFE6C384 }; // Warm gold — active outer arc, latched fills & horizon
+inline const juce::Colour kDeepGold      { 0xFFE6C384 }; // Active encoder progress arc
+inline const juce::Colour kMutedRose     { 0xFFE46876 }; // Peak / limiter warning & sunset highlight
 } // namespace vbloom
 
 struct InspectorEntry

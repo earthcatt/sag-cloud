@@ -195,16 +195,19 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
                                                    float rotaryEndAngle,
                                                    juce::Slider& slider)
 {
+    // Reserve bottom 13px for crisp #F2ECDA live readout so text never collides with knob cap or pointer
+    constexpr int kValH = 13;
+    const int knobAreaH = std::max (24, height - kValH);
     const int cx = snap2 (x + width / 2);
-    const int cy = snap2 (y + height / 2);
-    const int maxCells = std::max (8, (std::min (width, height) / 2) / kPx);
-    const bool isLarge = (maxCells >= 15);
+    const int cy = snap2 (y + knobAreaH / 2);
+    const int maxCells = std::max (7, (std::min (width, knobAreaH) / 2) / kPx);
+    const bool isLarge = (maxCells >= 14);
 
     const int tickRCells = maxCells - 1;
-    const int capRCells  = isLarge ? (maxCells - 4) : (maxCells - 3);
+    const int capRCells  = isLarge ? (maxCells - 3) : (maxCells - 2);
     const float angle    = rotaryStartAngle + sliderPosProportional * (rotaryEndAngle - rotaryStartAngle);
 
-    // 1. Crisp radial ticks (#8A8575 unlit -> #D4A94E sunlit gold active arc)
+    // 1. Crisp radial outer ticks (#3A322E unlit -> #E6C384 warm gold active progress arc)
     constexpr int kNumSegments = 15;
     for (int i = 0; i < kNumSegments; ++i)
     {
@@ -214,11 +217,11 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
         const int gy = juce::roundToInt (-std::cos (a) * static_cast<float> (tickRCells));
 
         const bool isLit = (norm <= sliderPosProportional + 0.01f && sliderPosProportional > 0.005f);
-        g.setColour (isLit ? vbloom::kDeepGold : vbloom::kBorderMid);
+        g.setColour (isLit ? vbloom::kSunlitGold : vbloom::kBorderDark);
         g.fillRect (cx + gx * kPx, cy + gy * kPx, kPx, kPx);
     }
 
-    // Live internal modulation pixel tick around outer ring (for SAG / DRF / MRK)
+    // Live internal modulation pixel tick around outer ring (spring green #98BB6C)
     if (slider.getProperties().contains ("liveMod"))
     {
         const float modOffset = static_cast<float> (slider.getProperties()["liveMod"]);
@@ -233,18 +236,18 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
         }
     }
 
-    // 2. Subtle drop shadow offset 1 virtual pixel down-right
+    // 2. Recessed dark drop shadow offset 1 virtual pixel down-right
     const int rSq = capRCells * capRCells;
-    g.setColour (vbloom::kBorderDark.withAlpha (0.45f));
+    g.setColour (vbloom::kDarkInk.withAlpha (0.75f));
     for (int dy = -capRCells; dy <= capRCells; ++dy)
         for (int dx = -capRCells; dx <= capRCells; ++dx)
             if (dx * dx + dy * dy <= rSq)
                 g.fillRect (cx + (dx + 1) * kPx, cy + (dy + 1) * kPx, kPx, kPx);
 
-    // 3. Parchment/Cream stepped circular cap (#F2ECDA top-left -> #CFC6AA bottom-right)
+    // 3. Matte Warm Cream circular cap (#E8E1C8 body, #F2ECDA top-left highlight, #B5AA92 bottom-right shadow)
     const int innerSq = (capRCells - 1) * (capRCells - 1);
     const bool hovered = slider.isMouseOverOrDragging();
-    const juce::Colour rimTop = hovered ? vbloom::kInkPrimary : vbloom::kBorderDark;
+    const juce::Colour rimTop = hovered ? vbloom::kSunlitGold : vbloom::kKnobHi;
 
     for (int dy = -capRCells; dy <= capRCells; ++dy)
     {
@@ -256,19 +259,19 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
 
             juce::Colour cellCol;
             if (d2 > innerSq)
-                cellCol = (dx + dy <= 0) ? rimTop : vbloom::kInkPrimary;
+                cellCol = (dx + dy <= 0) ? rimTop : vbloom::kDarkInk;
             else
             {
                 const int diag = dx + dy;
                 const bool checker = ((dx + dy) & 1) == 0;
                 if (diag < -capRCells / 2)
-                    cellCol = vbloom::kBevelLight;
+                    cellCol = vbloom::kKnobHi;
                 else if (diag < 0)
-                    cellCol = checker ? vbloom::kParchment : vbloom::kSunlitCream;
+                    cellCol = checker ? vbloom::kKnobHi : vbloom::kKnobCream;
                 else if (diag < capRCells / 2)
-                    cellCol = checker ? vbloom::kSunlitCream : vbloom::kCapShadow;
+                    cellCol = checker ? vbloom::kKnobCream : vbloom::kKnobShd;
                 else
-                    cellCol = vbloom::kCapShadow;
+                    cellCol = vbloom::kKnobShd;
             }
 
             g.setColour (cellCol);
@@ -276,12 +279,12 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
         }
     }
 
-    // 4. Stepped dark #1F1F28 pointer needle
+    // 4. Crisp #181413 dark-ink pointer needle
     const float sinA = std::sin (angle);
     const float cosA = -std::cos (angle);
-    const int startStep = std::max (2, capRCells / 2);
+    const int startStep = 1;
     const int endStep   = capRCells - 1;
-    g.setColour (vbloom::kInkPrimary);
+    g.setColour (vbloom::kDarkInk);
     for (int s = startStep; s <= endStep; ++s)
     {
         const int px = juce::roundToInt (sinA * static_cast<float> (s));
@@ -289,13 +292,12 @@ void SunlitParchmentLookAndFeel::drawRotarySlider (juce::Graphics& g,
         g.fillRect (cx + px * kPx, cy + py * kPx, kPx, kPx);
     }
 
-    // 5. Crisp dark ink numeric readout inside cap
-    g.setFont (makeMonoFont (isLarge ? 9.5f : 8.2f, true));
-    g.setColour (vbloom::kInkPrimary);
+    // 5. Crisp #F2ECDA live value readout cleanly underneath the knob (zero collision with cap/pointer)
+    g.setFont (makeMonoFont (isLarge ? 9.2f : 8.0f, true));
+    g.setColour (vbloom::kKnobHi);
     const juce::String valueText = slider.getTextFromValue (slider.getValue());
-    const int textW = std::max (24, (capRCells * 2 - 2) * kPx);
     g.drawFittedText (valueText,
-                      juce::Rectangle<int> (cx - textW / 2, cy - 7, textW, 14),
+                      juce::Rectangle<int> (x - 6, y + height - kValH, width + 12, kValH),
                       juce::Justification::centred, 1);
 }
 
@@ -311,32 +313,32 @@ void SunlitParchmentLookAndFeel::drawToggleButton (juce::Graphics& g,
     if (button.getButtonText() == "L")
     {
         drawSteppedWindow (g, b,
-                           on ? vbloom::kSunlitGold : (shouldDrawButtonAsHighlighted ? vbloom::kBevelLight : vbloom::kParchment),
+                           on ? vbloom::kSunlitGold : vbloom::kBevelLight,
                            on ? vbloom::kSunlitGold : vbloom::kBorderDark,
-                           vbloom::kBevelLight,
-                           vbloom::kBorderDark);
-        drawPixelPadlock (g, b.getCentreX(), b.getCentreY(), on, on ? vbloom::kScreenWell : vbloom::kInkPrimary);
+                           vbloom::kBorderDark,
+                           vbloom::kDarkInk);
+        drawPixelPadlock (g, b.getCentreX(), b.getCentreY(), on, on ? vbloom::kDarkInk : juce::Colour (0xFFDCD7BA));
         return;
     }
 
     const bool showCursor = (b.getWidth() >= 52);
     if (on)
     {
-        drawSteppedWindow (g, b, vbloom::kSunlitGold, vbloom::kSunlitGold, vbloom::kBevelLight, vbloom::kScreenWell);
+        drawSteppedWindow (g, b, vbloom::kSunlitGold, vbloom::kSunlitGold, vbloom::kKnobHi, vbloom::kDarkInk);
         if (showCursor)
-            drawPixelCursor (g, b.getX() + 6, b.getCentreY() - 5, vbloom::kScreenWell);
-        g.setColour (vbloom::kScreenWell);
+            drawPixelCursor (g, b.getX() + 6, b.getCentreY() - 5, vbloom::kDarkInk);
+        g.setColour (vbloom::kDarkInk);
     }
     else
     {
         drawSteppedWindow (g, b,
-                           shouldDrawButtonAsHighlighted ? vbloom::kBevelLight : vbloom::kParchment,
-                           shouldDrawButtonAsHighlighted ? vbloom::kInkPrimary : vbloom::kBorderDark,
-                           vbloom::kBevelLight,
-                           vbloom::kBorderDark);
+                           shouldDrawButtonAsHighlighted ? vbloom::kBorderDark : vbloom::kBevelLight,
+                           shouldDrawButtonAsHighlighted ? vbloom::kSunlitGold : vbloom::kBorderDark,
+                           vbloom::kBorderDark,
+                           vbloom::kDarkInk);
         if (showCursor && shouldDrawButtonAsHighlighted)
-            drawPixelCursor (g, b.getX() + 6, b.getCentreY() - 5, vbloom::kInkPrimary);
-        g.setColour (shouldDrawButtonAsHighlighted ? vbloom::kInkPrimary : vbloom::kInkMuted);
+            drawPixelCursor (g, b.getX() + 6, b.getCentreY() - 5, juce::Colour (0xFFDCD7BA));
+        g.setColour (juce::Colour (0xFFDCD7BA));
     }
 
     auto font = makeMonoFont (8.8f, true);
@@ -358,15 +360,15 @@ void SunlitParchmentLookAndFeel::drawButtonBackground (juce::Graphics& g,
 
     if (toggled)
     {
-        drawSteppedWindow (g, b, vbloom::kSunlitGold, vbloom::kInkPrimary, vbloom::kBevelLight, vbloom::kInkPrimary);
+        drawSteppedWindow (g, b, vbloom::kSunlitGold, vbloom::kSunlitGold, vbloom::kKnobHi, vbloom::kDarkInk);
     }
     else
     {
         drawSteppedWindow (g, b,
-                           shouldDrawButtonAsHighlighted ? vbloom::kBevelLight : vbloom::kParchment,
-                           shouldDrawButtonAsHighlighted ? vbloom::kInkPrimary : vbloom::kBorderDark,
-                           vbloom::kBevelLight,
-                           vbloom::kBorderMid);
+                           shouldDrawButtonAsHighlighted ? vbloom::kBorderDark : vbloom::kBevelLight,
+                           shouldDrawButtonAsHighlighted ? vbloom::kSunlitGold : vbloom::kBorderDark,
+                           vbloom::kBorderDark,
+                           vbloom::kDarkInk);
     }
 }
 
@@ -378,9 +380,7 @@ void SunlitParchmentLookAndFeel::drawButtonText (juce::Graphics& g,
     const bool toggled = button.getToggleState();
     const auto b = button.getLocalBounds();
     const bool showCursor = (b.getWidth() >= 48) && (shouldDrawButtonAsHighlighted || toggled);
-    const juce::Colour fgCol = toggled
-        ? vbloom::kScreenWell
-        : (shouldDrawButtonAsHighlighted ? vbloom::kInkPrimary : vbloom::kInkMuted);
+    const juce::Colour fgCol = toggled ? vbloom::kDarkInk : juce::Colour (0xFFDCD7BA);
 
     if (showCursor)
         drawPixelCursor (g, b.getX() + 5, b.getCentreY() - 5, fgCol);
@@ -1711,12 +1711,12 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
     // FUTURISTIC DYSTOPIAN PANORAMA (FF6 WORLD-OF-RUIN / BLADE RUNNER GBA STYLE)
     // =========================================================================
 
-    // --- 1a. Dystopian Copper Dust-Storm Sky with Ordered Bayer Dithering ---
-    const juce::Colour kSkyTop     (0xff6b3e2e);
-    const juce::Colour kSkyUpper   (0xff795644);
-    const juce::Colour kSkyMid     (0xffa1785c);
-    const juce::Colour kSkySmog    (0xffc38452);
-    const juce::Colour kSkyHorizon (0xffe3c099);
+    // --- 1a. Kanagawa Sunset Dusk Sky with Ordered Bayer Dithering ---
+    const juce::Colour kSkyTop     (0xff4a4252); // dusk slate
+    const juce::Colour kSkyUpper   (0xff6b4e58); // blended plum-rose
+    const juce::Colour kSkyMid     (0xff8f5d5e); // muted sunset rose
+    const juce::Colour kSkySmog    (0xffc48a6a); // warm dusk terracotta
+    const juce::Colour kSkyHorizon (0xffe6c384); // warm horizon gold
 
     fillSceneRect (0,  0, cols,  9, kSkyTop);
     fillSceneRect (0,  9, cols,  8, kSkyUpper);
@@ -1756,11 +1756,11 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
         }
     }
 
-    // --- 1c. Distant Futuristic Ruined Megastructure Skyline ---
-    const juce::Colour kRuinFar  (0xff6b3e2e);
-    const juce::Colour kRuinMid  (0xff42251b);
-    const juce::Colour kRuinEdge (0xffc38452);
-    const juce::Colour kBeaconRed(0xffe3c099);
+    // --- 1c. Distant Futuristic Ruined Megastructure Skyline (deep #161314 / #1E191A silhouettes) ---
+    const juce::Colour kRuinFar  (0xff2a2224);
+    const juce::Colour kRuinMid  (0xff161314);
+    const juce::Colour kRuinEdge (0xff8f5d5e);
+    const juce::Colour kBeaconRed(0xffe46876);
 
     struct RuinTower { int x; int w; int top; bool farLayer; bool spire; bool broken; };
     static constexpr RuinTower kTowers[14] = {
@@ -1827,12 +1827,12 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
     const int tapeCy = 32;
     const float kInvSqrt2 = 0.70710678f;
 
-    const juce::Colour kShellOutline (0xff2b1812);
-    const juce::Colour kShellHi      (0xffe3c099);
-    const juce::Colour kShellBody    (0xffa1785c);
-    const juce::Colour kShellDark    (0xff6b3e2e);
-    const juce::Colour kWindowDeep   (0xff2b1812);
-    const juce::Colour kLabelStripe  (0xffc38452);
+    const juce::Colour kShellOutline (0xff161314);
+    const juce::Colour kShellHi      (0xffe8e1c8);
+    const juce::Colour kShellBody    (0xff4f4542);
+    const juce::Colour kShellDark    (0xff241f1d);
+    const juce::Colour kWindowDeep   (0xff161314);
+    const juce::Colour kLabelStripe  (0xff8f5d5e);
 
     const float wearAmt = static_cast<float> (murkWearSlider.getValue());
     const bool freezeOn = cloudFreezeButton.getToggleState();
@@ -1957,12 +1957,12 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
         setScenePx (tapeCx - 4, tapeCy - 6, spark);
     }
 
-    // --- 1e. Cracked Desert Wasteland Earth & Rubble Burying the Lower Half of the 45° Tape ---
-    const juce::Colour kAshTop    (0xffa1785c);
-    const juce::Colour kAshMid    (0xff795644);
-    const juce::Colour kAshDark   (0xff6b3e2e);
-    const juce::Colour kAshDeep   (0xff3d2219);
-    const juce::Colour kRubbleLit (0xffccb494);
+    // --- 1e. Dark Foreground Rooftops / Wasteland Ground (#1E191A / #161314) Burying Lower Half of 45° Tape ---
+    const juce::Colour kAshTop    (0xff3a322e);
+    const juce::Colour kAshMid    (0xff241f1d);
+    const juce::Colour kAshDark   (0xff1e191a);
+    const juce::Colour kAshDeep   (0xff161314);
+    const juce::Colour kRubbleLit (0xff6b5c54);
 
     auto getGroundRow = [] (int col) noexcept -> int
     {
@@ -2068,12 +2068,12 @@ void VoltageBloomContent::drawTelemetryStrip (juce::Graphics& g, juce::Rectangle
         const int lit = juce::roundToInt (std::clamp (normValue, 0.0f, 1.0f) * static_cast<float> (numSegs));
         for (int s = 0; s < numSegs; ++s)
         {
-            juce::Colour c = vbloom::kScreenFrame.withAlpha (0.22f);
+            juce::Colour c = vbloom::kBorderDark.withAlpha (0.50f);
             if (s < lit)
             {
-                if (forceGoldFlicker && s >= numSegs - 4)
-                    c = vbloom::kSunlitGold;
-                else if (goldPeak && s >= numSegs - 3)
+                if (forceGoldFlicker && s >= numSegs - 3)
+                    c = vbloom::kMutedRose;
+                else if (goldPeak && s >= numSegs - 4)
                     c = vbloom::kSunlitGold;
                 else
                     c = barCol;
