@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>voltage bloom — vb-01 (dhaka-spec)</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Main Plugin Column -->
+    <div class="main-column">
+      <!-- Compact Top Header Bar (38px) -->
+      <header class="top-bar">
+        <div class="brand-group">
+          <span class="brand-title">voltage bloom</span>
+          <span class="brand-sub">vb-01 (dhaka-spec)</span>
+        </div>
+
+        <div class="header-controls">
+          <div class="ctrl-group">
+            <span class="hdr-label">bpm</span>
+            <input id="bpm-input" class="hdr-input" type="number" min="40" max="240" step="0.5" value="120.0" />
+            <button id="host-bpm-btn" class="pill-btn" data-inspect="hostBpmSync">host</button>
+          </div>
+
+          <div class="ctrl-group">
+            <button id="latency-btn" class="pill-btn" data-inspect="latencyMode">trk</button>
+            <button id="slot-a-btn" class="pill-btn active" data-inspect="abCompare">a</button>
+            <button id="slot-b-btn" class="pill-btn" data-inspect="abCompare">b</button>
+          </div>
+
+          <div class="ctrl-group preset-group">
+            <button id="preset-prev-btn" class="pill-btn icon-btn" title="Previous Preset">&lt;</button>
+            <select id="preset-select" class="preset-select" aria-label="Preset"></select>
+            <button id="preset-next-btn" class="pill-btn icon-btn" title="Next Preset">&gt;</button>
+            <button id="preset-save-btn" class="pill-btn" title="Save User Preset">sv</button>
+            <button id="preset-load-btn" class="pill-btn" title="Load User Preset">ld</button>
+          </div>
+
+          <div class="ctrl-group">
+            <button id="zoom-btn" class="pill-btn" data-inspect="zoom">100%</button>
+            <button id="info-btn" class="pill-btn" data-inspect="overview">? info</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- 3-Column Teenage Engineering x Nothing OS x Kanagawa Bento Grid -->
+      <main class="bento-grid">
+        <!-- LEFT COLUMN: SAG & MURK -->
+        <div class="bento-col">
+          <!-- SAG Card (Gold #E6C384) -->
+          <section class="module-card card-sag" data-module="sag">
+            <div class="card-head">
+              <button class="knob-label-btn" data-inspect="sag">
+                <span class="lbl-en">sag</span><span class="lbl-bn"> (ভাটা)</span>
+              </button>
+              <div class="card-actions">
+                <span class="status-led" id="led-sag"></span>
+                <button class="drawer-btn" data-drawer="sag" data-inspect="sag">+</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="knob-slot" data-knob="sag" data-accent="#E6C384" data-size="88"></div>
+              <div class="card-metrics">
+                <div class="big-readout accent-gold" id="val-sag">68%</div>
+                <div class="sub-readout" id="val-sag-db">0.0 dB</div>
+                <svg class="mini-viz" viewBox="0 0 92 26" aria-hidden="true">
+                  <path id="svg-sag-curve" d="M 2 22 C 18 22, 22 6, 40 8 C 54 10, 62 20, 90 20" fill="none" stroke="#E6C384" stroke-width="2" stroke-linecap="round" />
+                </svg>
+              </div>
+            </div>
+          </section>
+
+          <!-- MURK Card (Muted Rose #E46876) -->
+          <section class="module-card card-murk" data-module="murk">
+            <div class="card-head">
+              <button class="knob-label-btn" data-inspect="murk">
+                <span class="lbl-en">murk</span><span class="lbl-bn"> (ছায়া)</span>
+              </button>
+              <div class="card-actions">
+                <span class="status-led" id="led-murk"></span>
+                <button class="drawer-btn" data-drawer="murk" data-inspect="murk">+</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="knob-slot" data-knob="murk" data-accent="#E46876" data-size="88"></div>
+              <div class="card-metrics">
+                <div class="big-readout accent-rose" id="val-murk">62%</div>
+                <div class="sub-readout" id="val-murk-slope">12 dB</div>
+                <svg class="mini-viz" viewBox="0 0 92 26" aria-hidden="true">
+                  <path id="svg-murk-curve" d="M 2 8 L 46 8 Q 62 8 74 23 L 90 23" fill="none" stroke="#E46876" stroke-width="2" stroke-linecap="round" />
+                </svg>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- CENTER COLUMN: ANIMATED DOT-MATRIX PORTRAIT + TAPE & WILDFLOWERS FOOTER -->
+        <section class="center-well" id="center-well">
+          <canvas id="portrait-canvas" width="356" height="356"></canvas>
+          <div class="canvas-hud">
+            <span id="hud-status" class="hud-chip">live</span>
+            <span id="hud-motor" class="hud-chip">1.00x</span>
+          </div>
+        </section>
+
+        <!-- RIGHT COLUMN: CLOUD & DRIFT -->
+        <div class="bento-col">
+          <!-- CLOUD Card (Crystal Blue #7E9CD8) -->
+          <section class="module-card card-cloud" data-module="cloud">
+            <div class="card-head">
+              <button class="knob-label-btn" data-inspect="cloud">
+                <span class="lbl-en">cloud</span><span class="lbl-bn"> (মেঘ)</span>
+              </button>
+              <div class="card-actions">
+                <span class="status-led" id="led-cloud"></span>
+                <button class="drawer-btn" data-drawer="cloud" data-inspect="cloud">+</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="knob-slot" data-knob="cloud" data-accent="#7E9CD8" data-size="80"></div>
+              <div class="card-metrics">
+                <div class="big-readout accent-blue" id="val-cloud">22%</div>
+                <div class="cloud-pills">
+                  <button id="cloud-freeze-pill" class="mini-pill" data-inspect="cloudFreeze">freeze</button>
+                  <button id="cloud-midi-pill" class="mini-pill" data-inspect="cloudMidiLock">midi</button>
+                </div>
+                <svg class="mini-viz" viewBox="0 0 92 26" aria-hidden="true">
+                  <g id="svg-cloud-cube" stroke="#7E9CD8" stroke-width="1.4" fill="none">
+                    <rect x="26" y="7" width="16" height="14" />
+                    <rect x="36" y="3" width="16" height="14" />
+                    <line x1="26" y1="7" x2="36" y2="3" />
+                    <line x1="42" y1="7" x2="52" y2="3" />
+                    <line x1="26" y1="21" x2="36" y2="17" />
+                    <line x1="42" y1="21" x2="52" y2="17" />
+                  </g>
+                </svg>
+              </div>
+            </div>
+          </section>
+
+          <!-- DRIFT Card (Spring Green #98BB6C) -->
+          <section class="module-card card-drift" data-module="drift">
+            <div class="card-head">
+              <button class="knob-label-btn" data-inspect="drift">
+                <span class="lbl-en">drift</span><span class="lbl-bn"> (দোল)</span>
+              </button>
+              <div class="card-actions">
+                <span class="status-led" id="led-drift"></span>
+                <button class="drawer-btn" data-drawer="drift" data-inspect="drift">+</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="knob-slot" data-knob="drift" data-accent="#98BB6C" data-size="80"></div>
+              <div class="card-metrics">
+                <div class="big-readout accent-green" id="val-drift">58%</div>
+                <div class="meter-pair">
+                  <div class="slim-meter">
+                    <span class="meter-tag">out</span>
+                    <div class="meter-track"><div class="meter-fill fill-blue" id="meter-out"></div></div>
+                  </div>
+                  <div class="slim-meter">
+                    <span class="meter-tag">sag</span>
+                    <div class="meter-track"><div class="meter-fill fill-green" id="meter-sag"></div></div>
+                  </div>
+                </div>
+                <svg class="mini-viz" viewBox="0 0 92 22" aria-hidden="true">
+                  <path id="svg-drift-wave" d="M 2 11 Q 14 2 25 11 T 48 11 T 71 11 T 90 11" fill="none" stroke="#98BB6C" stroke-width="1.8" stroke-linecap="round" />
+                </svg>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+
+      <!-- SOLID COLOR-BLOCKED MASTER BAR (#E6C384 carpYellow) -->
+      <section class="master-bar">
+        <div class="master-item">
+          <div class="knob-slot" data-knob="mix" data-peach="true" data-size="52"></div>
+          <div class="master-meta">
+            <div class="master-top">
+              <button class="knob-label-btn dark-ink" data-inspect="mix">
+                <span class="lbl-en">mix</span><span class="lbl-bn"> (মিশ্রণ)</span>
+              </button>
+              <button id="lock-mix-btn" class="lock-btn" title="Lock MIX across presets" data-inspect="lockMix">🔓</button>
+            </div>
+            <div class="master-val" id="val-mix">85%</div>
+          </div>
+        </div>
+
+        <div class="master-item">
+          <div class="knob-slot" data-knob="feedback" data-peach="true" data-size="52"></div>
+          <div class="master-meta">
+            <div class="master-top">
+              <button class="knob-label-btn dark-ink" data-inspect="feedback">
+                <span class="lbl-en">fbk</span><span class="lbl-bn"> (প্রতিধ্বনি)</span>
+              </button>
+              <span class="status-led dark-led" id="led-feedback"></span>
+              <button class="drawer-btn dark-drawer-btn" data-drawer="feedback" data-inspect="feedback">+</button>
+            </div>
+            <div class="master-val" id="val-feedback">24%</div>
+          </div>
+        </div>
+
+        <div class="master-item">
+          <div class="knob-slot" data-knob="output" data-peach="true" data-size="52"></div>
+          <div class="master-meta">
+            <div class="master-top">
+              <button class="knob-label-btn dark-ink" data-inspect="output">
+                <span class="lbl-en">out</span><span class="lbl-bn"> (মাত্রা)</span>
+              </button>
+              <button id="lock-out-btn" class="lock-btn" title="Lock OUT across presets" data-inspect="lockOut">🔓</button>
+            </div>
+            <div class="master-val" id="val-output">+0.0 dB</div>
+          </div>
+        </div>
+
+        <div class="transport-group">
+          <button id="halftime-btn" class="transport-pill" data-inspect="halftime">half-time</button>
+          <button id="scratch-btn" class="transport-pill" data-inspect="scratchTrigger">scratch</button>
+          <div class="transport-drawer-wrap">
+            <span class="status-led dark-led" id="led-halftime"></span>
+            <button class="drawer-btn dark-drawer-btn" data-drawer="halftime" data-inspect="halftime">+</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STRICT ACCORDION CALIBRATION DRAWER (135px fixed height when open) -->
+      <section id="accordion-drawer" class="accordion-drawer hidden">
+        <div class="drawer-header">
+          <span id="drawer-title" class="drawer-title">calibration bay</span>
+          <button id="drawer-close-btn" class="drawer-close-btn">close ×</button>
+        </div>
+        <div id="drawer-content" class="drawer-content"></div>
+      </section>
+    </div>
+
+    <!-- COLLAPSIBLE RIGHT-SIDE [ ? info ] INSPECTOR PANEL (+240px) -->
+    <aside id="inspector-panel" class="inspector-panel hidden">
+      <div class="insp-head">
+        <span class="insp-cursor">▸</span>
+        <span id="insp-title" class="insp-title">voltage bloom</span>
+      </div>
+      <div class="insp-sub-row">
+        <span id="insp-cat" class="insp-cat">vb-01 // overview</span>
+        <span id="insp-val" class="insp-val"></span>
+      </div>
+      <hr class="insp-rule" />
+      <div class="insp-sec-label">dsp function</div>
+      <p id="insp-desc" class="insp-body"></p>
+      <div class="insp-sec-label accent-gold">studio / ableton tip</div>
+      <p id="insp-tip" class="insp-body"></p>
+      <hr class="insp-rule" />
+      <div class="insp-sec-label">signal path</div>
+      <div id="insp-flow" class="insp-flow">
+        <span class="flow-node" data-stage="0">in</span>
+        <span class="flow-node" data-stage="1">sag</span>
+        <span class="flow-node" data-stage="2">half</span>
+        <span class="flow-node" data-stage="3">cloud</span>
+        <span class="flow-node" data-stage="4">drift</span>
+        <span class="flow-node" data-stage="5">murk</span>
+        <span class="flow-node" data-stage="6">fbk</span>
+        <span class="flow-node" data-stage="7">out</span>
+      </div>
+      <div class="insp-footer">shift+drag: fine · dbl-click: reset</div>
+    </aside>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
