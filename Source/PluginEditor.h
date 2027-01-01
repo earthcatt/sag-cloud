@@ -11,29 +11,29 @@
 
 namespace vbloom
 {
-// Sunlit Japanese Parchment & Cream Hardware Palette (Zero Neon / Zero Dominant Violet)
-inline const juce::Colour kSunlitCream   { 0xFFE8E1C8 }; // Outer chassis / dominant faceplate
-inline const juce::Colour kParchment     { 0xFFF2ECDA }; // Secondary window / drawer fill & dial highlight
-inline const juce::Colour kBevelLight    { 0xFFFAF6EA }; // Crisp top bevel highlights
-inline const juce::Colour kCapShadow     { 0xFFCFC6AA }; // Dial cap bottom-right shadow
-inline const juce::Colour kBorderDark    { 0xFF5C594E }; // Primary stepped outer borders & hairlines
-inline const juce::Colour kBorderMid     { 0xFF8A8575 }; // Secondary ticks, unlit LEDs & grid dividers
-inline const juce::Colour kInkPrimary    { 0xFF1F1F28 }; // Primary faceplate typography, needles & icons
-inline const juce::Colour kInkMuted      { 0xFF5C594E }; // High-contrast muted ink on sunlit cream
+// Dark Matte Dystopian Hardware Palette (Kanagawa-Inspired, Zero Neon / Zero Glow)
+inline const juce::Colour kSunlitCream   { 0xFF1A1A22 }; // Outer chassis / dominant dark faceplate
+inline const juce::Colour kParchment     { 0xFF13131A }; // Secondary window / drawer fill & dial recess
+inline const juce::Colour kBevelLight    { 0xFF333344 }; // Crisp top bevel highlights & hover fill
+inline const juce::Colour kCapShadow     { 0xFF0E0E14 }; // Dial cap bottom-right shadow
+inline const juce::Colour kBorderDark    { 0xFF4C4C63 }; // Primary stepped outer borders & hairlines
+inline const juce::Colour kBorderMid     { 0xFF2D2D3D }; // Secondary ticks, unlit LEDs & grid dividers
+inline const juce::Colour kInkPrimary    { 0xFFDCD7BA }; // Primary faceplate typography, needles & icons
+inline const juce::Colour kInkMuted      { 0xFF8B8A80 }; // High-contrast muted ink on dark chassis
 
-// Recessed Contrast Screen Well (Tape Machine LCD & [ ? INFO ] Inspector)
-inline const juce::Colour kScreenWell    { 0xFF181820 }; // Dark recessed LCD & inspector interior
-inline const juce::Colour kScreenShadow  { 0xFF101016 }; // 1px dark top/left inner shadow
-inline const juce::Colour kScreenLip     { 0xFF2D2D3A }; // 1px subtle bottom lip
-inline const juce::Colour kScreenFrame   { 0xFF54546D }; // Stepped inner screen frame
+// Recessed Contrast Screen Well (Panorama LCD, Telemetry Strip & [ ? INFO ] Inspector)
+inline const juce::Colour kScreenWell    { 0xFF0D0D13 }; // Deep dark recessed interior & text on gold fill
+inline const juce::Colour kScreenShadow  { 0xFF08080C }; // 1px dark top/left inner shadow
+inline const juce::Colour kScreenLip     { 0xFF2A2A38 }; // 1px subtle bottom lip
+inline const juce::Colour kScreenFrame   { 0xFF4E4E66 }; // Stepped inner screen frame
 inline const juce::Colour kScreenText    { 0xFFDCD7BA }; // Crisp parchment text inside dark wells
-inline const juce::Colour kScreenMuted   { 0xFF727169 }; // Muted text & unlit LCD pixels
+inline const juce::Colour kScreenMuted   { 0xFF78776F }; // Muted text & status labels
 
-// Accents (Sunlit Gold, Spring Green, Crystal Blue)
-inline const juce::Colour kSpringGreen   { 0xFF98BB6C }; // Active LEDs, SAG bars, loop shimmer & live mod tick
-inline const juce::Colour kCrystalBlue   { 0xFF7E9CD8 }; // Stepped waveform trace & MIX bar
+// Accents (Warm Gold, Spring Green, Crystal Blue)
+inline const juce::Colour kSpringGreen   { 0xFF98BB6C }; // Active LEDs, SAG bars, freeze shimmer & mod tick
+inline const juce::Colour kCrystalBlue   { 0xFF7E9CD8 }; // MIX bar & inspector accent
 inline const juce::Colour kSunlitGold    { 0xFFE6C384 }; // Latched button fill, special LED, cursor ▸ & spark
-inline const juce::Colour kDeepGold      { 0xFFD4A94E }; // Active encoder progress arc on cream faceplate
+inline const juce::Colour kDeepGold      { 0xFFD4A94E }; // Active encoder progress arc
 } // namespace vbloom
 
 struct InspectorEntry
@@ -164,7 +164,7 @@ public:
     bool keyPressed (const juce::KeyPress& key) override;
 
     int   getLogicalWidth() const noexcept  { return kBaseWidth + (inspectorOpen ? kInspectorWidth : 0); }
-    int   getLogicalHeight() const noexcept { return kFixedHeight; }
+    int   getLogicalHeight() const noexcept { return (activeDrawer != ActiveDrawer::None) ? kExpandedHeight : kCollapsedHeight; }
     float getZoomFactor() const noexcept    { return zoomFactor; }
 
 private:
@@ -327,11 +327,12 @@ private:
     std::unique_ptr<ButtonAttach> hostBpmAttach;
 
     // Fixed-height accordion geometry
-    static constexpr int kBaseWidth      = 780;
-    static constexpr int kInspectorWidth = 244;
-    static constexpr int kFixedHeight    = 658;
+    static constexpr int kBaseWidth       = 780;
+    static constexpr int kInspectorWidth  = 244;
+    static constexpr int kCollapsedHeight = 486;
+    static constexpr int kExpandedHeight  = 658;
 
-    ActiveDrawer activeDrawer = ActiveDrawer::Sag; // Default open to SAG bay inside fixed accordion
+    ActiveDrawer activeDrawer = ActiveDrawer::None; // Collapsed by default; expands on [ + ] click
     bool  inspectorOpen = false;
     int   zoomStep = 0; // 0=100%, 1=125%, 2=150%
     float zoomFactor = 1.0f;
