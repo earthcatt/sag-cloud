@@ -1756,47 +1756,6 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
         }
     }
 
-    // --- 1b. Slow Drifting Dystopian Copper Dust / Storm Clouds ---
-    const juce::Colour kCloudEdge (0xffe3c099);
-    const juce::Colour kCloudBody (0xff795644);
-    const juce::Colour kCloudDark (0xff6b3e2e);
-
-    auto drawStormCloud = [&] (int baseX, int baseY, int scaleW)
-    {
-        int cx = ((baseX + juce::roundToInt (skyCloudOffset)) % 280) - 20;
-        auto drawLobe = [&] (int ox, int oy, int rx, int ry)
-        {
-            for (int dy = -ry; dy <= ry; ++dy)
-            {
-                for (int dx = -rx; dx <= rx; ++dx)
-                {
-                    const float nx = static_cast<float> (dx) / static_cast<float> (std::max (1, rx));
-                    const float ny = static_cast<float> (dy) / static_cast<float> (std::max (1, ry));
-                    if (nx * nx + ny * ny <= 1.0f)
-                    {
-                        juce::Colour col = kCloudBody;
-                        if (dy >= ry - 1)
-                            col = kCloudEdge; // backlit warm smog underside
-                        else if (dy <= -ry / 2)
-                            col = kCloudDark;
-                        setScenePx (cx + ox + dx, baseY + oy + dy, col);
-                    }
-                }
-            }
-        };
-
-        drawLobe (0,           0,  8 + scaleW, 3);
-        drawLobe (-7 - scaleW, 1,  5 + scaleW / 2, 2);
-        drawLobe (8 + scaleW,  1,  5 + scaleW / 2, 2);
-        drawLobe (1,          -2,  5 + scaleW / 2, 2);
-    };
-
-    drawStormCloud ( 18, 10, 3);
-    drawStormCloud ( 84,  6, 4);
-    drawStormCloud (154,  9, 3);
-    drawStormCloud (216,  5, 5);
-    drawStormCloud (258, 13, 2);
-
     // --- 1c. Distant Futuristic Ruined Megastructure Skyline ---
     const juce::Colour kRuinFar  (0xff6b3e2e);
     const juce::Colour kRuinMid  (0xff42251b);
@@ -2004,8 +1963,6 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
     const juce::Colour kAshDark   (0xff6b3e2e);
     const juce::Colour kAshDeep   (0xff3d2219);
     const juce::Colour kRubbleLit (0xffccb494);
-    const juce::Colour kMossDim   (0xffa1785c);
-    const juce::Colour kMossLit   (0xffccb494);
 
     auto getGroundRow = [] (int col) noexcept -> int
     {
@@ -2049,107 +2006,6 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
     drawRubble (144, 35, 8, 3);
     drawRubble ( 52, 37, 7, 3);
     drawRubble (196, 36, 6, 3);
-
-    // --- 1f. Hardy Wasteland Wildflowers Pushing Through Cracks & Overlapping the 45° Tape ---
-    const int sagDroopPx = juce::roundToInt (smoothedSagVisual * 3.0f);
-
-    struct WastelandFlower
-    {
-        int baseCol;
-        int height;
-        int style; // 0 = sunlit gold daisy, 1 = pale parchment bloom, 2 = small bud
-        float phase;
-        float swayMul;
-    };
-
-    static constexpr WastelandFlower kFlowers[7] = {
-        {  30, 14, 2, 0.20f, 0.85f },
-        {  82, 18, 1, 1.10f, 1.00f },
-        { 108, 22, 0, 2.00f, 1.20f }, // growing right in front of the tilted 45-deg tape
-        { 138, 17, 1, 2.95f, 1.05f }, // overlapping the buried right edge of the 45-deg tape
-        { 164, 15, 2, 3.80f, 0.90f },
-        { 204, 19, 0, 4.70f, 1.10f },
-        { 228, 13, 2, 5.50f, 0.80f }
-    };
-
-    for (const auto& fl : kFlowers)
-    {
-        const int baseRow = std::min (rows - 1, getGroundRow (fl.baseCol) + 3);
-        const int h = std::max (7, fl.height - sagDroopPx);
-        const float swayPx = (flowerSwayState * 3.8f * fl.swayMul)
-                           + std::sin (fl.phase) * flowerSwayState * 1.0f;
-
-        int tipCol = fl.baseCol;
-        int tipRow = baseRow - h;
-
-        for (int s = 0; s < h; ++s)
-        {
-            const float frac = static_cast<float> (s) / static_cast<float> (std::max (1, h - 1));
-            const int sc = fl.baseCol + juce::roundToInt (swayPx * frac * frac);
-            const int sr = baseRow - s;
-
-            if (s > 3)
-                setScenePx (sc + 1, sr, kShellOutline.withAlpha (0.75f));
-            setScenePx (sc, sr, (s < 4) ? kMossDim : kMossLit);
-
-            if (s == h / 2)
-            {
-                const int dir = (fl.baseCol % 2 == 0) ? -1 : 1;
-                setScenePx (sc + dir * 1, sr,     kMossLit);
-                setScenePx (sc + dir * 2, sr - 1, kMossDim);
-            }
-
-            if (s == h - 1)
-            {
-                tipCol = sc;
-                tipRow = sr;
-            }
-        }
-
-        if (fl.style == 0)
-        {
-            for (int dy = -3; dy <= 3; ++dy)
-                for (int dx = -3; dx <= 3; ++dx)
-                    if (dx * dx + dy * dy <= 10)
-                        setScenePx (tipCol + dx, tipRow + dy, kShellOutline.withAlpha (0.80f));
-
-            for (int d = 1; d <= 2; ++d)
-            {
-                setScenePx (tipCol,     tipRow - d, vbloom::kSunlitGold);
-                setScenePx (tipCol,     tipRow + d, vbloom::kSunlitGold);
-                setScenePx (tipCol - d, tipRow,     vbloom::kSunlitGold);
-                setScenePx (tipCol + d, tipRow,     vbloom::kSunlitGold);
-            }
-            setScenePx (tipCol - 2, tipRow - 2, vbloom::kScreenText);
-            setScenePx (tipCol + 2, tipRow - 2, vbloom::kScreenText);
-            setScenePx (tipCol - 2, tipRow + 2, vbloom::kScreenText);
-            setScenePx (tipCol + 2, tipRow + 2, vbloom::kScreenText);
-            setScenePx (tipCol, tipRow, kAshDeep);
-        }
-        else if (fl.style == 1)
-        {
-            for (int dy = -2; dy <= 2; ++dy)
-                for (int dx = -2; dx <= 2; ++dx)
-                    if (dx * dx + dy * dy <= 5)
-                        setScenePx (tipCol + dx, tipRow + dy, kShellOutline.withAlpha (0.78f));
-
-            setScenePx (tipCol - 1, tipRow + 1, kMossLit);
-            setScenePx (tipCol + 1, tipRow + 1, kMossLit);
-            setScenePx (tipCol - 1, tipRow,     vbloom::kScreenText);
-            setScenePx (tipCol,     tipRow,     vbloom::kSunlitGold);
-            setScenePx (tipCol + 1, tipRow,     vbloom::kScreenText);
-            setScenePx (tipCol - 1, tipRow - 1, vbloom::kScreenText);
-            setScenePx (tipCol + 1, tipRow - 1, vbloom::kScreenText);
-            setScenePx (tipCol,     tipRow - 2, vbloom::kScreenText);
-        }
-        else
-        {
-            setScenePx (tipCol - 1, tipRow,     vbloom::kSunlitGold);
-            setScenePx (tipCol,     tipRow,     vbloom::kScreenText);
-            setScenePx (tipCol + 1, tipRow,     vbloom::kSunlitGold);
-            setScenePx (tipCol,     tipRow - 1, vbloom::kSunlitGold);
-        }
-    }
 
     // --- 1g. Subtle Drifting Ash / Ember Motes Across the Dystopian Sky ---
     for (int m = 0; m < 10; ++m)
