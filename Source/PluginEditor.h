@@ -11,22 +11,26 @@
 
 namespace kanagawa
 {
-// Kanagawa Wave Matte Palette (Zero Neon / Zero Glow)
-inline const juce::Colour kSumiInk1    { 0xFF1F1F28 }; // Chassis
-inline const juce::Colour kSumiInk0    { 0xFF16161D }; // Recessed panels, drawers & scope glass
-inline const juce::Colour kSumiInk4    { 0xFF54546D }; // Hairline borders, ticks, reticle rings & inactive tracks
-inline const juce::Colour kFujiWhite   { 0xFFDCD7BA }; // Primary text
-inline const juce::Colour kFujiGray    { 0xFF727169 }; // Muted labels & tooltips
-inline const juce::Colour kOniViolet   { 0xFF957FB8 }; // Dial needles & active states
-inline const juce::Colour kSpringGreen { 0xFF98BB6C }; // Sweep arm, Sag meter & radar blips
-inline const juce::Colour kCrystalBlue { 0xFF7E9CD8 }; // Waveform trace
-inline const juce::Colour kCarpYellow  { 0xFFE6C384 }; // Latch / highlight accent
+// Weiss-Inspired Japanese Rack x Kanagawa Wave Matte Palette (Zero Neon / Zero Glow)
+inline const juce::Colour kSumiInk1     { 0xFF1F1F28 }; // Outer rack faceplate
+inline const juce::Colour kSumiInk0     { 0xFF121218 }; // Recessed LCD screen cavity & calibration bays
+inline const juce::Colour kInnerShadow  { 0xFF0A0A0E }; // 1px dark top/left cavity shadow
+inline const juce::Colour kBottomLip    { 0xFF2D2D3A }; // 1px subtle bottom cavity lip
+inline const juce::Colour kCapTop       { 0xFF2A2A37 }; // Machined aluminum encoder top gradient
+inline const juce::Colour kCapBottom    { 0xFF16161D }; // Machined aluminum encoder bottom gradient
+inline const juce::Colour kSumiInk4     { 0xFF54546D }; // Hairline grid rules, encoder rings & ticks
+inline const juce::Colour kFujiWhite    { 0xFFDCD7BA }; // Primary crisp legends
+inline const juce::Colour kFujiGray     { 0xFF727169 }; // Muted legends, sub-labels & unlit LCD pixels
+inline const juce::Colour kOniViolet    { 0xFF957FB8 }; // Primary encoder indicator accent
+inline const juce::Colour kSpringGreen  { 0xFF98BB6C }; // Active bitmap pixels (Radar / Sag / Status)
+inline const juce::Colour kCrystalBlue  { 0xFF7E9CD8 }; // Bitmap waveform pixels
+inline const juce::Colour kCarpYellow   { 0xFFE6C384 }; // Latched LED slits & peak markers
 } // namespace kanagawa
 
-class KanagawaConsoleLookAndFeel final : public juce::LookAndFeel_V4
+class WeissRackLookAndFeel final : public juce::LookAndFeel_V4
 {
 public:
-    KanagawaConsoleLookAndFeel();
+    WeissRackLookAndFeel();
 
     juce::Font makeMonoFont (float size, bool bold = false) const;
 
@@ -107,6 +111,9 @@ private:
 
     void timerCallback() override;
 
+    void buildAnodizedGrainCache();
+    void rebuildLcdGridCache();
+
     void setupDial (juce::Slider& slider,
                     juce::Label& label,
                     const juce::String& text,
@@ -124,13 +131,17 @@ private:
     juce::File getUserPresetDirectory() const;
 
     void drawCornerBrackets (juce::Graphics& g, juce::Rectangle<float> r, float armLen, juce::Colour col) const;
-    void drawRadarScope (juce::Graphics& g, juce::Rectangle<float> area) const;
-    void drawSideTelemetry (juce::Graphics& g) const;
+    void drawHardwareScrew (juce::Graphics& g, float cx, float cy) const;
+    void drawBitmapLcdDisplay (juce::Graphics& g, juce::Rectangle<int> area) const;
     void drawDrawerBay (juce::Graphics& g) const;
     void drawHoverTooltip (juce::Graphics& g) const;
 
     SagCloudAudioProcessor& audioProcessor;
-    KanagawaConsoleLookAndFeel consoleLnf;
+    WeissRackLookAndFeel rackLnf;
+
+    // Cached offscreen textures (zero allocations inside paint())
+    juce::Image anodizedGrainImage;
+    juce::Image lcdDotGridCache;
 
     // Header: BPM Input + Preset Browser
     juce::Label        bpmTitleLabel;
@@ -143,7 +154,7 @@ private:
     juce::TextButton   loadPresetBtn { "LOAD" };
     std::unique_ptr<juce::FileChooser> activeFileChooser;
 
-    // Row 1: Primary Machined Dials + Drawer Toggles
+    // Row 1: Primary Machined Encoders + Drawer Toggles
     juce::Slider sagSlider, cloudSlider, driftSlider, murkSlider;
     juce::Label  sagLabel,  cloudLabel,  driftLabel,  murkLabel;
     juce::TextButton sagDrawerBtn      { "+" };
@@ -151,7 +162,7 @@ private:
     juce::TextButton driftDrawerBtn    { "+" };
     juce::TextButton murkDrawerBtn     { "+" };
 
-    // Row 2: Utility Strip + Feedback / Half-Time Drawer Toggles + Scratch Trigger
+    // Row 2: Utility Strip + Feedback / Half-Time Drawer Toggles + Broadcast Push-Buttons
     juce::Slider mixSlider, feedbackSlider, outputSlider;
     juce::Label  mixLabel,  feedbackLabel,  outputLabel;
     juce::TextButton feedbackDrawerBtn { "+" };
@@ -159,11 +170,11 @@ private:
     juce::ToggleButton halfTimeButton  { "HALF-TIME" };
     juce::ToggleButton scratchButton   { "SCRATCH" };
 
-    // Drawer 1: SAG Controls (6 dials)
+    // Drawer 1: SAG Controls
     juce::Slider sagMixSlider, inputGainSlider, sagAttackSlider, sagReleaseSlider, sagPitchSlider, sagChokeSlider;
     juce::Label  sagMixLabel,  inputGainLabel,  sagAttackLabel,  sagReleaseLabel,  sagPitchLabel,  sagChokeLabel;
 
-    // Drawer 2: CLOUD Controls (2 rows: Mix/Size/Density/Spread/Scatter + Smear/Skip/Interval/Freeze)
+    // Drawer 2: CLOUD Controls
     juce::Slider cloudMixSlider, cloudSizeSlider, cloudDensitySlider, cloudSpreadSlider;
     juce::Slider cloudScatterSlider, cloudSmearSlider, cloudSkipSlider;
     juce::Label  cloudMixLabel,  cloudSizeLabel,  cloudDensityLabel,  cloudSpreadLabel;
@@ -171,19 +182,19 @@ private:
     juce::ComboBox cloudIntervalBox;
     juce::ToggleButton cloudFreezeButton { "FREEZE" };
 
-    // Drawer 3: DRIFT Controls (6 dials)
+    // Drawer 3: DRIFT Controls
     juce::Slider driftMixSlider, driftWowRateSlider, driftWowDepthSlider, driftFlutterRateSlider, driftFlutterDepthSlider, driftPhaseSlider;
     juce::Label  driftMixLabel,  driftWowRateLabel,  driftWowDepthLabel,  driftFlutterRateLabel,  driftFlutterDepthLabel,  driftPhaseLabel;
 
-    // Drawer 4: MURK Controls (6 dials)
+    // Drawer 4: MURK Controls
     juce::Slider murkMixSlider, murkCutoffSlider, murkResSlider, murkDriveSlider, murkGritSlider, murkLrOffsetSlider;
     juce::Label  murkMixLabel,  murkCutoffLabel,  murkResLabel,  murkDriveLabel,  murkGritLabel,  murkLrOffsetLabel;
 
-    // Drawer 5: FEEDBACK Controls (5 dials)
+    // Drawer 5: FEEDBACK Controls
     juce::Slider fbMixSlider, fbDelaySlider, fbAmountSlider, fbHpfSlider, fbLpfSlider;
     juce::Label  fbMixLabel,  fbDelayLabel,  fbAmountLabel,  fbHpfLabel,  fbLpfLabel;
 
-    // Drawer 6: HALF-TIME & VINYL SCRATCH Controls (2 rows)
+    // Drawer 6: HALF-TIME & VINYL SCRATCH Controls
     juce::Slider halfTimeMixSlider, halfTimeWindowSlider, glideTimeSlider;
     juce::Label  halfTimeMixLabel,  halfTimeRatioLabel,   halfTimeWindowLabel, glideTimeLabel;
     juce::ComboBox halfTimeRatioBox;
@@ -224,15 +235,16 @@ private:
     static constexpr int kDrawer2RowHeight = 656;
 
     ActiveDrawer activeDrawer = ActiveDrawer::None;
-    juce::Rectangle<float> radarArea;
+    juce::Rectangle<int>   lcdArea;
     juce::Rectangle<float> deckArea;
     juce::Rectangle<float> drawerArea;
 
-    // Live radar & scope state (updated at lightweight 30 Hz)
-    static constexpr uint32_t kScopePoints = 384;
+    // Live LCD & radar telemetry (updated at lightweight 30 Hz)
+    static constexpr uint32_t kScopePoints = 192;
     static constexpr int kTimerHz = 30;
     std::array<float, kScopePoints> scopeSamples {};
     float smoothedSagVisual = 0.0f;
+    float smoothedOutPeak = 0.0f;
     float smoothedDriftX = 0.0f;
     float smoothedDriftY = 0.0f;
     float currentGlideRatio = 1.0f;
