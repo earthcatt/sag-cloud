@@ -198,6 +198,7 @@ private:
 
     juce::Colour getModuleLedColour (ActiveDrawer drawer) const noexcept;
     void drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle<int> area) const;
+    void drawTelemetryStrip (juce::Graphics& g, juce::Rectangle<int> area) const;
     void drawDrawerBay (juce::Graphics& g) const;
     void drawInspectorPanel (juce::Graphics& g) const;
 
@@ -328,7 +329,7 @@ private:
     // Fixed-height accordion geometry
     static constexpr int kBaseWidth      = 780;
     static constexpr int kInspectorWidth = 244;
-    static constexpr int kFixedHeight    = 628;
+    static constexpr int kFixedHeight    = 658;
 
     ActiveDrawer activeDrawer = ActiveDrawer::Sag; // Default open to SAG bay inside fixed accordion
     bool  inspectorOpen = false;
@@ -342,6 +343,7 @@ private:
 
     // Layout rects
     juce::Rectangle<int> lcdArea;
+    juce::Rectangle<int> telemetryArea;
     juce::Rectangle<int> deckArea;
     juce::Rectangle<int> drawerArea;
     juce::Rectangle<int> inspectorArea;
