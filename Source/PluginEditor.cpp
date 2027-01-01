@@ -1374,12 +1374,17 @@ void VoltageBloomContent::timerCallback()
     freezeShimmerPhase += 0.14f;
     if (freezeShimmerPhase >= kTwoPi) freezeShimmerPhase -= kTwoPi;
 
-    // Update flower sway (pauses mid-sway when FREEZE is latched; widens with DIM I/II)
+    // Update flower sway & daytime sky cloud drift (pause when FREEZE is latched)
     if (! freezeOn)
     {
         const float dimBoost = (driftDimBox.getSelectedId() > 1) ? 1.65f : 1.0f;
         const float targetSway = smoothedDriftX * (0.25f + static_cast<float> (driftSlider.getValue()) * 0.75f) * dimBoost;
         flowerSwayState = flowerSwayState * 0.80f + targetSway * 0.20f;
+
+        const float cloudSpeed = 0.08f * (0.4f + 0.6f * std::clamp (currentGlideRatio, 0.2f, 1.0f));
+        skyCloudOffset += cloudSpeed;
+        if (skyCloudOffset >= 160.0f)
+            skyCloudOffset -= 160.0f;
     }
 
     for (size_t i = 0; i < sagcloud::ScopeTelemetry::kNumGrains; ++i)
@@ -1421,10 +1426,10 @@ void VoltageBloomContent::resized()
     lcdArea = juce::Rectangle<int> (pad, headerH + 6, kBaseWidth - pad * 2, 168);
     rebuildLcdGridCache();
 
-    // Direct manipulation hitboxes inside LCD
-    leftReelHit   = juce::Rectangle<int> (lcdArea.getX() + 44,  lcdArea.getY() + 14, 108, 104);
-    rightReelHit  = juce::Rectangle<int> (lcdArea.getX() + 266, lcdArea.getY() + 14, 108, 104);
-    tapeRibbonHit = juce::Rectangle<int> (lcdArea.getX() + 56,  lcdArea.getY() + 114, 306, 44);
+    // Direct manipulation hitboxes inside LCD (aligned to giant buried tape reels & ribbon)
+    leftReelHit   = juce::Rectangle<int> (lcdArea.getX() + 86,  lcdArea.getY() + 26, 92, 92);
+    rightReelHit  = juce::Rectangle<int> (lcdArea.getX() + 236, lcdArea.getY() + 26, 92, 92);
+    tapeRibbonHit = juce::Rectangle<int> (lcdArea.getX() + 84,  lcdArea.getY() + 98, 248, 36);
     sagBarHit     = juce::Rectangle<int> (lcdArea.getX() + 422, lcdArea.getY() + 28, 316, 30);
     mixBarHit     = juce::Rectangle<int> (lcdArea.getX() + 422, lcdArea.getY() + 60, 316, 30);
     outBarHit     = juce::Rectangle<int> (lcdArea.getX() + 422, lcdArea.getY() + 92, 316, 30);
@@ -1648,7 +1653,9 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
     const int gy0 = area.getY() + 4;
     const int cols = (area.getWidth() - 8) / kPitch;
     const int rows = (area.getHeight() - 8) / kPitch;
+    const int dividerCol = 136;
 
+    // 2x2 dot-matrix pixel helper (used for the right-hand dark telemetry HUD)
     auto setPixel = [&] (int col, int row, juce::Colour colour)
     {
         if (col >= 0 && col < cols && row >= 0 && row < rows)
@@ -1658,19 +1665,202 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
         }
     };
 
-    const int dividerCol = 136;
-    for (int r = 1; r < rows - 1; ++r)
-        setPixel (dividerCol, r, vbloom::kScreenFrame.withAlpha (0.55f));
+    // Full 3x3 GBA pixel block helper (used for the left cinematic FF6 GBA diorama)
+    auto setScenePx = [&] (int col, int row, juce::Colour colour)
+    {
+        if (col >= 0 && col < dividerCol && row >= 0 && row < rows)
+        {
+            g.setColour (colour);
+            g.fillRect (gx0 + col * kPitch, gy0 + row * kPitch, kPitch, kPitch);
+        }
+    };
 
-    // --- 1. Interactive Running Pixel-Art Reel-to-Reel Tape Transport ---
-    const int reelY = 20;
-    const int leftReelX  = 30;
-    const int rightReelX = 104;
-    const int outerR = 16;
-    const int tapeSpoolR = 11;
-    const int hubR = 4;
+    auto fillSceneRect = [&] (int c0, int r0, int wCols, int hRows, juce::Colour colour)
+    {
+        const int x0 = std::max (0, c0);
+        const int y0 = std::max (0, r0);
+        const int x1 = std::min (dividerCol, c0 + wCols);
+        const int y1 = std::min (rows, r0 + hRows);
+        if (x1 > x0 && y1 > y0)
+        {
+            g.setColour (colour);
+            g.fillRect (gx0 + x0 * kPitch, gy0 + y0 * kPitch,
+                        (x1 - x0) * kPitch, (y1 - y0) * kPitch);
+        }
+    };
 
-    auto drawPixelReel = [&] (int cx, int cy, float angleOffset)
+    // =========================================================================
+    // 1. CINEMATIC FF6 GBA DAYTIME PIXEL-ART DIORAMA (cols 0 .. dividerCol - 1)
+    // =========================================================================
+
+    // --- 1a. Daytime Sky with Classic GBA Ordered Bayer Dither Bands ---
+    const juce::Colour kSkyTop     (0xff5a8fc9);
+    const juce::Colour kSkyMid     (0xff7eb0de);
+    const juce::Colour kSkyLight   (0xffa9cce8);
+    const juce::Colour kSkyHorizon (0xffdce3ce);
+    const juce::Colour kSkyGlow    (0xfff2ebd1);
+
+    fillSceneRect (0,  0, dividerCol, 10, kSkyTop);
+    fillSceneRect (0, 10, dividerCol,  9, kSkyMid);
+    fillSceneRect (0, 19, dividerCol,  9, kSkyLight);
+    fillSceneRect (0, 28, dividerCol,  6, kSkyHorizon);
+    fillSceneRect (0, 34, dividerCol,  8, kSkyGlow);
+
+    // Checkerboard pixel dither strips between sky bands (pure 16-bit GBA look)
+    auto drawDitherBand = [&] (int bandRow, juce::Colour upperCol, juce::Colour lowerCol)
+    {
+        for (int c = 0; c < dividerCol; ++c)
+        {
+            if ((c & 1) == 0)
+                setScenePx (c, bandRow - 1, lowerCol);
+            else
+                setScenePx (c, bandRow, upperCol);
+        }
+    };
+    drawDitherBand (10, kSkyTop,     kSkyMid);
+    drawDitherBand (19, kSkyMid,     kSkyLight);
+    drawDitherBand (28, kSkyLight,   kSkyHorizon);
+    drawDitherBand (34, kSkyHorizon, kSkyGlow);
+
+    // Warm Pixel Sun in upper-left sky
+    const int sunCol = 14;
+    const int sunRow = 7;
+    for (int dy = -4; dy <= 4; ++dy)
+    {
+        for (int dx = -4; dx <= 4; ++dx)
+        {
+            const int d2 = dx * dx + dy * dy;
+            if (d2 <= 5)
+                setScenePx (sunCol + dx, sunRow + dy, vbloom::kBevelLight);
+            else if (d2 <= 10)
+                setScenePx (sunCol + dx, sunRow + dy, vbloom::kSunlitGold.withAlpha (0.85f));
+            else if (d2 <= 18 && ((dx + dy) & 1) == 0)
+                setScenePx (sunCol + dx, sunRow + dy, vbloom::kSunlitGold.withAlpha (0.45f));
+        }
+    }
+
+    // --- 1b. Slowly Drifting GBA Cumulus Clouds ---
+    const juce::Colour kCloudHi  (0xfffaf6ea);
+    const juce::Colour kCloudMid (0xffe8e2ce);
+    const juce::Colour kCloudShd (0xff9db4cc);
+
+    auto drawPixelCloud = [&] (int baseX, int baseY, int scaleW)
+    {
+        // Wrap seamlessly across sky width (160 cols)
+        int cx = ((baseX + juce::roundToInt (skyCloudOffset)) % 160) - 22;
+        auto drawLobe = [&] (int ox, int oy, int rx, int ry)
+        {
+            for (int dy = -ry; dy <= ry; ++dy)
+            {
+                for (int dx = -rx; dx <= rx; ++dx)
+                {
+                    const float nx = static_cast<float> (dx) / static_cast<float> (std::max (1, rx));
+                    const float ny = static_cast<float> (dy) / static_cast<float> (std::max (1, ry));
+                    if (nx * nx + ny * ny <= 1.0f)
+                    {
+                        juce::Colour col = kCloudMid;
+                        if (dy <= -ry / 2)
+                            col = kCloudHi;
+                        else if (dy >= ry - 1)
+                            col = kCloudShd;
+                        setScenePx (cx + ox + dx, baseY + oy + dy, col);
+                    }
+                }
+            }
+        };
+
+        drawLobe (0,           0,  6 + scaleW, 3);
+        drawLobe (-5 - scaleW, 1,  4 + scaleW / 2, 2);
+        drawLobe (6 + scaleW,  1,  5 + scaleW / 2, 2);
+        drawLobe (1,          -2,  4 + scaleW / 2, 2);
+    };
+
+    drawPixelCloud (18,  9, 3);
+    drawPixelCloud (78,  5, 4);
+    drawPixelCloud (126, 13, 2);
+
+    // --- 1c. Distant Atmospheric Mountains & Haze Hills (FF6 overworld depth) ---
+    const juce::Colour kMtnLit  (0xff8da8bd);
+    const juce::Colour kMtnShd  (0xff6b879e);
+    const juce::Colour kHillFar (0xff789680);
+
+    for (int c = 0; c < dividerCol; ++c)
+    {
+        // Twin distant mountain ranges peeking on left & right of the giant tape
+        const int peak1 = 27 + std::abs (c - 16) / 2;
+        const int peak2 = 25 + std::abs (c - 122) / 2;
+        const int ridgeRow = std::min ({ peak1, peak2, 36 });
+        if (ridgeRow < 38)
+        {
+            const bool sunlitSlope = (c < 16) || (c > 85 && c < 122);
+            fillSceneRect (c, ridgeRow, 1, 39 - ridgeRow, sunlitSlope ? kMtnLit : kMtnShd);
+        }
+
+        // Softer midground sage foothills
+        const int hillRow = 33 + juce::roundToInt (std::sin (static_cast<float> (c) * 0.075f) * 2.5f);
+        fillSceneRect (c, hillRow, 1, 40 - hillRow, kHillFar);
+    }
+
+    // --- 1d. THE GIANT ANCIENT TAPE MONOLITH BURIED HALFWAY IN THE EARTH ---
+    // Monumental weathered cassette/reel deck rising from the meadow soil (cols 20..116, rows 7..46)
+    const int tapeLeft   = 20;
+    const int tapeRight  = 116;
+    const int tapeTop    = 7;
+    const int tapeBottom = 46; // Bottom half gets buried by the foreground meadow hill!
+
+    const juce::Colour kTapeOutline (0xff232229);
+    const juce::Colour kTapeLit     (0xffeae2c8);
+    const juce::Colour kTapeFace    (0xffc7bfa3);
+    const juce::Colour kTapeShd     (0xff8f8872);
+    const juce::Colour kTapeRecess  (0xff272733);
+    const juce::Colour kTapeDeep    (0xff171720);
+    const juce::Colour kTapeMoss    (0xff5f874b);
+
+    // Outer stepped silhouette + top bevels
+    fillSceneRect (tapeLeft + 2, tapeTop,     (tapeRight - tapeLeft) - 4, 1, kTapeOutline);
+    fillSceneRect (tapeLeft + 1, tapeTop + 1, (tapeRight - tapeLeft) - 2, 1, kTapeOutline);
+    fillSceneRect (tapeLeft,     tapeTop + 2, (tapeRight - tapeLeft),     tapeBottom - tapeTop - 2, kTapeOutline);
+
+    // Main weathered monolithic cream-stone tape faceplate
+    fillSceneRect (tapeLeft + 2, tapeTop + 2, (tapeRight - tapeLeft) - 4, tapeBottom - tapeTop - 2, kTapeFace);
+    // Sunlit top & left highlight edge
+    fillSceneRect (tapeLeft + 2, tapeTop + 2, (tapeRight - tapeLeft) - 4, 2, kTapeLit);
+    fillSceneRect (tapeLeft + 2, tapeTop + 2, 2, tapeBottom - tapeTop - 3, kTapeLit);
+    // Weathered right shadow bevel
+    fillSceneRect (tapeRight - 4, tapeTop + 3, 2, tapeBottom - tapeTop - 3, kTapeShd);
+
+    // Subtle dithered weathering across the giant tape casing
+    for (int r = tapeTop + 4; r < tapeBottom - 2; r += 2)
+        for (int c = tapeLeft + 4; c < tapeRight - 4; c += 4)
+            if (((c + r) & 3) == 0)
+                setScenePx (c, r, kTapeShd.withAlpha (0.35f));
+
+    // Top vintage cassette header stripe & rivets
+    fillSceneRect (tapeLeft + 8, tapeTop + 5, (tapeRight - tapeLeft) - 16, 3, kTapeRecess);
+    fillSceneRect (tapeLeft + 10, tapeTop + 6, (tapeRight - tapeLeft) - 20, 1, vbloom::kSunlitGold.withAlpha (0.75f));
+    setScenePx (tapeLeft + 4,  tapeTop + 4, kTapeOutline);
+    setScenePx (tapeRight - 5, tapeTop + 4, kTapeOutline);
+
+    // Deep recessed mechanical reel bay & tape window
+    fillSceneRect (tapeLeft + 6, tapeTop + 9, (tapeRight - tapeLeft) - 12, 29, kTapeDeep);
+    fillSceneRect (tapeLeft + 7, tapeTop + 10, (tapeRight - tapeLeft) - 14, 27, kTapeRecess);
+    // Inner top shadow inside bay
+    fillSceneRect (tapeLeft + 7, tapeTop + 10, (tapeRight - tapeLeft) - 14, 2, kTapeDeep);
+
+    // Center vintage bridge pillar between the two giant reels
+    fillSceneRect (63, tapeTop + 10, 10, 21, kTapeShd);
+    fillSceneRect (64, tapeTop + 10, 8,  20, kTapeFace);
+    fillSceneRect (66, tapeTop + 13, 4,  10, kTapeDeep); // center meter window slit
+
+    // --- 1e. Giant Spinning Pixel Tape Reels (Interactive — click & drag to scratch!) ---
+    const int reelY      = 23;
+    const int leftReelX  = 43;
+    const int rightReelX = 93;
+    const int outerR     = 13;
+    const int tapeSpoolR = 9;
+    const int hubR       = 3;
+
+    auto drawGiantPixelReel = [&] (int cx, int cy, float angleOffset)
     {
         const float a = reelAngle + angleOffset;
         for (int dy = -outerR; dy <= outerR; ++dy)
@@ -1682,95 +1872,94 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
                     continue;
 
                 if (d2 >= (outerR - 1) * (outerR - 1))
-                    setPixel (cx + dx, cy + dy, isDraggingReel ? vbloom::kSunlitGold : vbloom::kScreenText.withAlpha (0.85f));
+                {
+                    const juce::Colour rimCol = isDraggingReel
+                        ? vbloom::kSunlitGold
+                        : ((dx + dy < 0) ? vbloom::kBevelLight : kTapeShd);
+                    setScenePx (cx + dx, cy + dy, rimCol);
+                }
                 else if (d2 <= hubR * hubR)
-                    setPixel (cx + dx, cy + dy, (d2 <= 2) ? vbloom::kSunlitGold : vbloom::kScreenFrame);
-                else if (d2 <= tapeSpoolR * tapeSpoolR && (d2 % 7) == 0)
-                    setPixel (cx + dx, cy + dy, vbloom::kScreenFrame.withAlpha (0.55f));
+                {
+                    setScenePx (cx + dx, cy + dy, (d2 <= 2) ? vbloom::kSunlitGold : kTapeShd);
+                }
+                else if (d2 <= tapeSpoolR * tapeSpoolR)
+                {
+                    // Dark coiled magnetic tape pack with subtle ring texture
+                    setScenePx (cx + dx, cy + dy, ((d2 % 7) == 0) ? juce::Colour (0xff3e3a47) : kTapeDeep);
+                }
+                else
+                {
+                    setScenePx (cx + dx, cy + dy, kTapeRecess);
+                }
             }
         }
 
+        // 3 spinning metallic reel spokes
         for (int s = 0; s < 3; ++s)
         {
             const float sa = a + static_cast<float> (s) * (juce::MathConstants<float>::twoPi / 3.0f);
             const float sinA = std::sin (sa);
             const float cosA = -std::cos (sa);
-            const juce::Colour spokeCol = (scratchActiveVisual || isDraggingReel) ? vbloom::kSunlitGold : vbloom::kScreenText;
+            const juce::Colour spokeCol = (scratchActiveVisual || isDraggingReel)
+                ? vbloom::kSunlitGold
+                : vbloom::kBevelLight;
 
             for (int step = hubR + 1; step <= outerR - 2; ++step)
-                setPixel (cx + juce::roundToInt (sinA * static_cast<float> (step)),
-                          cy + juce::roundToInt (cosA * static_cast<float> (step)),
-                          spokeCol);
+                setScenePx (cx + juce::roundToInt (sinA * static_cast<float> (step)),
+                            cy + juce::roundToInt (cosA * static_cast<float> (step)),
+                            spokeCol);
         }
     };
 
-    drawPixelReel (leftReelX,  reelY, 0.0f);
-    drawPixelReel (rightReelX, reelY, 0.55f);
+    drawGiantPixelReel (leftReelX,  reelY, 0.0f);
+    drawGiantPixelReel (rightReelX, reelY, 0.55f);
 
-    const int headRow = 42;
-    const int leftGuideCol = 18;
-    const int rightGuideCol = 116;
-    const int headCenterCol = 67;
+    // Exposed tape ribbon & live waveform across the lower window (just above ground line!)
+    const int headRow = 37;
+    const int leftGuideCol = 29;
+    const int rightGuideCol = 107;
+    const int headCenterCol = 68;
 
-    auto drawRoller = [&] (int cx, int cy)
-    {
-        for (int dy = -2; dy <= 2; ++dy)
-            for (int dx = -2; dx <= 2; ++dx)
-                if (dx * dx + dy * dy <= 4)
-                    setPixel (cx + dx, cy + dy, (dx == 0 && dy == 0) ? vbloom::kSunlitGold : vbloom::kScreenFrame);
-    };
-    drawRoller (leftGuideCol, headRow);
-    drawRoller (rightGuideCol, headRow);
+    // Guide rollers + center playback head
+    for (int dy = -1; dy <= 1; ++dy)
+        for (int dx = -1; dx <= 1; ++dx)
+        {
+            setScenePx (leftGuideCol + dx,  headRow + dy, (dx == 0 && dy == 0) ? vbloom::kSunlitGold : kTapeLit);
+            setScenePx (rightGuideCol + dx, headRow + dy, (dx == 0 && dy == 0) ? vbloom::kSunlitGold : kTapeLit);
+        }
+    fillSceneRect (headCenterCol - 3, headRow + 1, 7, 2, kTapeLit);
 
-    for (int c = headCenterCol - 4; c <= headCenterCol + 4; ++c)
-    {
-        setPixel (c, headRow + 2, vbloom::kScreenText);
-        setPixel (c, headRow + 3, vbloom::kScreenFrame);
-    }
-
-    for (int i = 0; i <= 14; ++i)
-    {
-        const float t = static_cast<float> (i) / 14.0f;
-        setPixel (juce::roundToInt (static_cast<float> (leftReelX - outerR + 1) + t * static_cast<float> (leftGuideCol - (leftReelX - outerR + 1))),
-                  juce::roundToInt (static_cast<float> (reelY + 4) + t * static_cast<float> (headRow - (reelY + 4))),
-                  vbloom::kScreenMuted);
-        setPixel (juce::roundToInt (static_cast<float> (rightReelX + outerR - 1) + t * static_cast<float> (rightGuideCol - (rightReelX + outerR - 1))),
-                  juce::roundToInt (static_cast<float> (reelY + 4) + t * static_cast<float> (headRow - (reelY + 4))),
-                  vbloom::kScreenMuted);
-    }
-
-    // Horizontal tape ribbon with blocky #7E9CD8 live waveform
     const float driftVal = static_cast<float> (driftSlider.getValue());
-    const int sagDropRows = juce::roundToInt (smoothedSagVisual * 4.0f);
-    const int driftRowOff = juce::roundToInt (smoothedDriftY * driftVal * 2.5f);
+    const int sagDropRows = juce::roundToInt (smoothedSagVisual * 3.0f);
+    const int driftRowOff = juce::roundToInt (smoothedDriftY * driftVal * 2.0f);
     const int ribbonBaseRow = headRow - 2 + sagDropRows + driftRowOff;
     const int waveSpanCols = rightGuideCol - leftGuideCol;
 
     for (int c = leftGuideCol; c <= rightGuideCol; c += 2)
-        setPixel (c, ribbonBaseRow, vbloom::kScreenFrame.withAlpha (0.45f));
+        setScenePx (c, ribbonBaseRow, vbloom::kCrystalBlue.withAlpha (0.35f));
 
     int prevRow = ribbonBaseRow;
     for (int i = 0; i <= waveSpanCols; ++i)
     {
         const uint32_t sampleIdx = static_cast<uint32_t> ((i * static_cast<int> (kScopePoints - 1)) / std::max (1, waveSpanCols));
         const float sample = std::clamp (scopeSamples[sampleIdx], -1.0f, 1.0f);
-        const int r = std::clamp (ribbonBaseRow - juce::roundToInt (sample * 8.0f), 27, rows - 3);
+        const int r = std::clamp (ribbonBaseRow - juce::roundToInt (sample * 6.0f), 28, 41);
         const int c = leftGuideCol + i;
 
         const int rMin = std::min (prevRow, r);
         const int rMax = std::max (prevRow, r);
         for (int rr = rMin; rr <= rMax; ++rr)
-            setPixel (c, rr, vbloom::kCrystalBlue);
+            setScenePx (c, rr, vbloom::kCrystalBlue);
         prevRow = r;
     }
 
     const bool freezeOn = cloudFreezeButton.getToggleState();
     if (freezeOn)
     {
-        for (int c = leftGuideCol + 4; c <= rightGuideCol - 4; c += 2)
+        for (int c = leftGuideCol + 3; c <= rightGuideCol - 3; c += 2)
         {
-            const float shimmer = 0.45f + 0.50f * std::sin (freezeShimmerPhase + static_cast<float> (c) * 0.25f);
-            setPixel (c, headRow + 1, vbloom::kSpringGreen.withAlpha (shimmer));
+            const float shimmer = 0.50f + 0.45f * std::sin (freezeShimmerPhase + static_cast<float> (c) * 0.25f);
+            setScenePx (c, headRow, vbloom::kSpringGreen.withAlpha (shimmer));
         }
     }
     else
@@ -1783,130 +1972,189 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
                 const float amp = grainAmp[i] * cloudMix;
                 if (amp <= 0.05f)
                     continue;
-                const int gc = leftGuideCol + 4 + juce::roundToInt (grainPos[i] * static_cast<float> (waveSpanCols - 8));
-                setPixel (gc, headRow + 1, vbloom::kSpringGreen.withAlpha (std::clamp (amp * 1.1f, 0.15f, 0.95f)));
+                const int gc = leftGuideCol + 3 + juce::roundToInt (grainPos[i] * static_cast<float> (waveSpanCols - 6));
+                setScenePx (gc, headRow, vbloom::kSpringGreen.withAlpha (std::clamp (amp * 1.1f, 0.25f, 1.0f)));
             }
         }
     }
 
     if (scratchFlashAlpha > 0.05f || isDraggingReel)
     {
-        const juce::Colour spark = vbloom::kSunlitGold.withAlpha (isDraggingReel ? 0.95f : scratchFlashAlpha);
-        setPixel (headCenterCol, headRow, spark);
-        setPixel (headCenterCol - 2, headRow - 1, spark);
-        setPixel (headCenterCol + 2, headRow - 1, spark);
-        setPixel (headCenterCol, headRow - 2, spark);
+        const juce::Colour spark = vbloom::kSunlitGold.withAlpha (isDraggingReel ? 0.98f : scratchFlashAlpha);
+        setScenePx (headCenterCol,     headRow - 1, spark);
+        setScenePx (headCenterCol - 2, headRow - 2, spark);
+        setScenePx (headCenterCol + 2, headRow - 2, spark);
+        setScenePx (headCenterCol,     headRow - 3, spark);
     }
 
-    // --- 1b. Reactive Tape Cracks (on the tape ribbon & reels; 0% wear = clean tape) ---
+    // --- 1f. Deep Ancient Monolith Cracks + Reactive Wear/Sag Fractures on the Giant Tape ---
+    auto drawJaggedCrack = [&] (int sx, int sy, int len, int dirX, juce::Colour mainCol, juce::Colour edgeCol)
+    {
+        int x = sx;
+        int y = sy;
+        for (int i = 0; i < len; ++i)
+        {
+            setScenePx (x, y, mainCol);
+            setScenePx (x + 1, y, edgeCol);
+            y += 1;
+            if ((i % 2) == 0)
+                x += dirX;
+            if ((i % 5) == 3)
+                setScenePx (x - dirX, y, mainCol);
+        }
+    };
+
+    // Permanent ancient weathered cracks carved into the giant tape casing
+    drawJaggedCrack (26,  8, 10,  1, kTapeOutline, kTapeLit);
+    drawJaggedCrack (66,  7,  9, -1, kTapeOutline, kTapeLit);
+    drawJaggedCrack (108, 9, 11, -1, kTapeOutline, kTapeLit);
+    drawJaggedCrack (22, 26,  8,  1, kTapeOutline, kTapeLit);
+    drawJaggedCrack (112, 25, 9, -1, kTapeOutline, kTapeLit);
+
+    // Moss creeping along the ancient tape's top edge and cracks
+    fillSceneRect (23, 7, 5, 2, kTapeMoss);
+    setScenePx (25, 9, kTapeMoss);
+    fillSceneRect (103, 7, 6, 2, kTapeMoss);
+    setScenePx (106, 9, kTapeMoss);
+    setScenePx (65, 11, kTapeMoss);
+
+    // Extra reactive voltage-bloom stress cracks when MURK Wear > 0
     const float wearAmt = static_cast<float> (murkWearSlider.getValue());
     if (wearAmt > 0.01f)
     {
         const float crackStress = std::clamp (wearAmt * (0.65f + smoothedSagVisual * 0.75f), 0.0f, 1.0f);
-        const int numCracks = std::clamp (static_cast<int> (std::ceil (crackStress * 5.0f)), 1, 5);
-        static constexpr int kCrackX[5] = { 34, 58, 76, 98, 44 };
-        static constexpr int kCrackY[5] = { 38, 41, 39, 40, 22 };
-
-        for (int k = 0; k < numCracks; ++k)
+        const int numExtra = std::clamp (static_cast<int> (std::ceil (crackStress * 4.0f)), 1, 4);
+        static constexpr int kExtraX[4] = { 48, 84, 34, 96 };
+        static constexpr int kExtraY[4] = { 13, 14, 29, 28 };
+        for (int k = 0; k < numExtra; ++k)
         {
-            const int cx = kCrackX[k];
-            const int cy = kCrackY[k];
-            const bool stressFlicker = (smoothedSagVisual > 0.25f && ((k + static_cast<int> (freezeShimmerPhase * 4.0f)) & 1) == 0);
-            const juce::Colour crackCol = stressFlicker ? vbloom::kSunlitGold : vbloom::kBorderDark;
-
-            // Jagged 1-virtual-pixel fracture
-            setPixel (cx,     cy,     crackCol);
-            setPixel (cx + 1, cy - 1, crackCol);
-            setPixel (cx + 2, cy,     crackCol);
-            if (crackStress > 0.45f)
-            {
-                setPixel (cx + 2, cy + 1, vbloom::kBorderDark);
-                setPixel (cx + 3, cy + 2, crackCol);
-            }
+            const bool flicker = (smoothedSagVisual > 0.20f && ((k + static_cast<int> (freezeShimmerPhase * 4.0f)) & 1) == 0);
+            drawJaggedCrack (kExtraX[k], kExtraY[k], 5 + (k % 3), (k % 2 == 0) ? 1 : -1,
+                             flicker ? vbloom::kSunlitGold : kTapeOutline,
+                             flicker ? vbloom::kBevelLight : kTapeShd);
         }
     }
 
-    // --- 1c. Overgrown Pixel Wildflower Scenery (overlapping the tape ribbon & reels) ---
-    // Drawn in front of the tape transport so the reels & ribbon sit inside a swaying pixel meadow.
-    // Sway follows DRIFT LFO (wider with DIM I/II), stems droop on SAG peaks, pause on FREEZE.
-    const int groundRow = rows - 1;
-    const int sagDroopPx = juce::roundToInt (smoothedSagVisual * 3.5f);
+    // --- 1g. Rolling Pixel Meadow Earth Burying the Bottom Half of the Giant Tape ---
+    const juce::Colour kGrassHi   (0xffa6c975);
+    const juce::Colour kGrassMid  (0xff729c57);
+    const juce::Colour kGrassDark (0xff496b3e);
+    const juce::Colour kSoilMid   (0xff5e4b3a);
+    const juce::Colour kSoilDark  (0xff3c3026);
+    const juce::Colour kCastShd   (0xff2e4529);
 
-    // Subtle swaying pixel grass blades along the bottom meadow floor
-    for (int c = 3; c < dividerCol - 3; c += 3)
+    auto getGroundRow = [] (int col) noexcept -> int
     {
-        const int bladeH = 2 + ((c * 7) % 4);
-        const int lean = juce::roundToInt (flowerSwayState * 1.4f);
-        for (int b = 0; b < bladeH; ++b)
+        // Undulating hill: slightly higher on the sides, gently cradling the buried giant tape
+        const float x = static_cast<float> (col);
+        const float wave = std::sin (x * 0.048f) * 2.2f + std::cos (x * 0.11f) * 1.1f;
+        const float edgeLift = (col < 26 || col > 110) ? -2.0f : 0.0f;
+        return std::clamp (39 + juce::roundToInt (wave + edgeLift), 36, 43);
+    };
+
+    for (int c = 0; c < dividerCol; ++c)
+    {
+        const int gRow = getGroundRow (c);
+
+        // Top sunlit grass crest
+        setScenePx (c, gRow, kGrassHi);
+        setScenePx (c, gRow + 1, ((c & 1) == 0) ? kGrassHi : kGrassMid);
+
+        // Cast ground shadow & upturned earth right where the giant tape sinks into the soil
+        if (c >= tapeLeft - 2 && c <= tapeRight + 2)
         {
-            const int bc = c + ((b >= bladeH - 1) ? lean : 0);
-            const float alpha = (b == 0) ? 0.55f : 0.42f;
-            setPixel (bc, groundRow - b, vbloom::kSpringGreen.withAlpha (alpha));
+            setScenePx (c, gRow + 1, kCastShd);
+            setScenePx (c, gRow + 2, ((c & 1) == 0) ? kSoilMid : kGrassDark);
+            setScenePx (c, gRow + 3, ((c % 3) == 0) ? kSoilDark : kGrassDark);
+        }
+
+        // Lush meadow body down to bottom of viewport
+        if (gRow + 2 < rows)
+            fillSceneRect (c, gRow + 2, 1, rows - (gRow + 2), kGrassMid);
+        if (gRow + 5 < rows)
+            fillSceneRect (c, gRow + 5, 1, rows - (gRow + 5), kGrassDark);
+        if (gRow + 10 < rows)
+            fillSceneRect (c, gRow + 10, 1, rows - (gRow + 10), kSoilDark);
+
+        // Dithered soil/grass transition & tiny pixel stones
+        if (((c * 5) % 7) == 0 && gRow + 4 < rows)
+            setScenePx (c, gRow + 4, kGrassDark);
+        if (((c * 3) % 11) == 0 && gRow + 7 < rows)
+            setScenePx (c, gRow + 7, kSoilMid);
+
+        // Little swaying grass tufts along the ridge
+        if ((c % 4) == 0)
+        {
+            const int tuftLean = juce::roundToInt (flowerSwayState * 1.2f);
+            setScenePx (c + tuftLean, gRow - 1, kGrassHi);
+            if ((c % 8) == 0)
+                setScenePx (c + tuftLean, gRow - 2, kGrassMid);
         }
     }
+
+    // --- 1h. Big Swaying Pixel Wildflowers Overlapping the Buried Tape & Sky ---
+    // Drawn in the foreground so the giant buried tape sits inside a living GBA meadow scenery!
+    const int sagDroopPx = juce::roundToInt (smoothedSagVisual * 3.5f);
 
     struct SceneryFlower
     {
         int baseCol;
         int height;
-        int style;     // 0 = large sunlit daisy, 1 = tall parchment wildflower, 2 = medium bud/tulip
+        int style;     // 0 = large sunlit daisy, 1 = tall parchment wildflower, 2 = medium bud
         float phase;
         float swayMul;
     };
 
     static constexpr SceneryFlower kFlowers[7] = {
-        {  12, 24, 1, 0.00f, 1.05f }, // left foreground overlapping left roller & slant
-        {  28, 15, 2, 0.90f, 0.75f }, // left-mid companion bud
-        {  46, 31, 0, 1.55f, 1.25f }, // tall hero daisy overlapping tape ribbon & reel gap
-        {  65, 21, 1, 2.30f, 0.95f }, // center bloom rising across waveform & head
-        {  87, 29, 0, 3.10f, 1.20f }, // right-center tall hero daisy overlapping tape
-        { 104, 16, 2, 4.00f, 0.80f }, // right-mid companion bud
-        { 121, 23, 1, 4.85f, 1.00f }  // right foreground overlapping right roller & slant
+        {  11, 22, 1, 0.00f, 1.05f }, // left foreground rising into the sky & overlapping tape edge
+        {  26, 17, 2, 0.90f, 0.75f }, // overlapping lower-left buried corner
+        {  44, 27, 0, 1.55f, 1.25f }, // tall hero daisy overlapping left reel & tape ribbon
+        {  66, 19, 1, 2.30f, 0.95f }, // center bloom overlapping tape head & waveform
+        {  89, 26, 0, 3.10f, 1.20f }, // tall hero daisy overlapping right reel & tape ribbon
+        { 109, 16, 2, 4.00f, 0.80f }, // overlapping lower-right buried corner
+        { 124, 21, 1, 4.85f, 1.00f }  // right foreground framing the buried monolith
     };
 
     for (const auto& fl : kFlowers)
     {
+        const int baseRow = std::min (rows - 1, getGroundRow (fl.baseCol) + 5);
         const int h = std::max (8, fl.height - sagDroopPx);
-        const float swayPx = (flowerSwayState * 4.2f * fl.swayMul)
+        const float swayPx = (flowerSwayState * 4.0f * fl.swayMul)
                            + std::sin (fl.phase) * flowerSwayState * 1.1f;
 
         int tipCol = fl.baseCol;
-        int tipRow = groundRow - h;
+        int tipRow = baseRow - h;
 
-        // Draw curved organic stem with subtle dark backdrop for clean foreground overlap
         for (int s = 0; s < h; ++s)
         {
             const float frac = static_cast<float> (s) / static_cast<float> (std::max (1, h - 1));
             const int sc = fl.baseCol + juce::roundToInt (swayPx * frac * frac);
-            const int sr = groundRow - s;
+            const int sr = baseRow - s;
 
-            // Subtle dark edge next to upper stem so it separates cleanly from the blue waveform
-            if (s > 6)
-                setPixel (sc + 1, sr, vbloom::kScreenWell.withAlpha (0.75f));
+            // Subtle dark outline pixel beside stem so it pops cleanly over sky & tape
+            if (s > 4)
+                setScenePx (sc + 1, sr, kTapeOutline.withAlpha (0.65f));
 
-            const juce::Colour stemCol = (s < 5) ? vbloom::kSpringGreen.withAlpha (0.72f)
-                                                 : vbloom::kSpringGreen.withAlpha (0.94f);
-            setPixel (sc, sr, stemCol);
-            // Slightly thicker base for tall hero stalks
+            setScenePx (sc, sr, (s < 5) ? kGrassDark : kGrassHi);
             if (fl.height >= 24 && s < 6)
-                setPixel (sc - 1, sr, vbloom::kSpringGreen.withAlpha (0.60f));
+                setScenePx (sc - 1, sr, kGrassMid);
 
-            // Pixel leaves branching off along the stem
+            // Pixel leaves branching off the stem
             if (s == h / 3)
             {
                 const int dir = (fl.baseCol % 2 == 0) ? -1 : 1;
-                setPixel (sc + dir * 1, sr,     vbloom::kSpringGreen.withAlpha (0.90f));
-                setPixel (sc + dir * 2, sr - 1, vbloom::kSpringGreen.withAlpha (0.85f));
-                setPixel (sc + dir * 3, sr - 1, vbloom::kSpringGreen.withAlpha (0.78f));
-                setPixel (sc + dir * 2, sr,     vbloom::kSpringGreen.withAlpha (0.65f));
+                setScenePx (sc + dir * 1, sr,     kGrassHi);
+                setScenePx (sc + dir * 2, sr - 1, kGrassHi);
+                setScenePx (sc + dir * 3, sr - 1, kGrassMid);
+                setScenePx (sc + dir * 2, sr,     kGrassDark);
             }
             if (fl.height >= 20 && s == (h * 2) / 3)
             {
                 const int dir = (fl.baseCol % 2 == 0) ? 1 : -1;
-                setPixel (sc + dir * 1, sr,     vbloom::kSpringGreen.withAlpha (0.92f));
-                setPixel (sc + dir * 2, sr - 1, vbloom::kSpringGreen.withAlpha (0.86f));
-                setPixel (sc + dir * 3, sr - 2, vbloom::kSpringGreen.withAlpha (0.78f));
-                setPixel (sc + dir * 1, sr - 1, vbloom::kSpringGreen.withAlpha (0.72f));
+                setScenePx (sc + dir * 1, sr,     kGrassHi);
+                setScenePx (sc + dir * 2, sr - 1, kGrassHi);
+                setScenePx (sc + dir * 3, sr - 2, kGrassMid);
+                setScenePx (sc + dir * 1, sr - 1, kGrassMid);
             }
 
             if (s == h - 1)
@@ -1916,95 +2164,92 @@ void VoltageBloomContent::drawTapeMachineLcd (juce::Graphics& g, juce::Rectangle
             }
         }
 
-        // Draw multi-pixel blossom head with dark silhouette halo so it pops over the tape
+        // Big multi-pixel blossom head with crisp GBA dark outline
         if (fl.style == 0)
         {
-            // Large 9x9 Sunlit Daisy (#E6C384 outer petals, #DCD7BA inner highlights, dark center)
             for (int dy = -4; dy <= 4; ++dy)
                 for (int dx = -4; dx <= 4; ++dx)
                     if (dx * dx + dy * dy <= 16)
-                        setPixel (tipCol + dx, tipRow + dy, vbloom::kScreenWell.withAlpha (0.82f));
+                        setScenePx (tipCol + dx, tipRow + dy, kTapeOutline.withAlpha (0.75f));
 
             const juce::Colour outerPetal = vbloom::kSunlitGold;
-            const juce::Colour innerPetal = vbloom::kScreenText;
+            const juce::Colour innerPetal = vbloom::kBevelLight;
 
-            // Cardinal petals (3 px long)
             for (int d = 1; d <= 3; ++d)
             {
                 const juce::Colour pc = (d == 1) ? innerPetal : outerPetal;
-                setPixel (tipCol,     tipRow - d, pc);
-                setPixel (tipCol,     tipRow + d, pc);
-                setPixel (tipCol - d, tipRow,     pc);
-                setPixel (tipCol + d, tipRow,     pc);
+                setScenePx (tipCol,     tipRow - d, pc);
+                setScenePx (tipCol,     tipRow + d, pc);
+                setScenePx (tipCol - d, tipRow,     pc);
+                setScenePx (tipCol + d, tipRow,     pc);
             }
-            // Wider petal lobes on cardinal tips
-            setPixel (tipCol - 1, tipRow - 2, outerPetal);
-            setPixel (tipCol + 1, tipRow - 2, outerPetal);
-            setPixel (tipCol - 1, tipRow + 2, outerPetal);
-            setPixel (tipCol + 1, tipRow + 2, outerPetal);
-            setPixel (tipCol - 2, tipRow - 1, outerPetal);
-            setPixel (tipCol - 2, tipRow + 1, outerPetal);
-            setPixel (tipCol + 2, tipRow - 1, outerPetal);
-            setPixel (tipCol + 2, tipRow + 1, outerPetal);
-            // Diagonal petals
-            setPixel (tipCol - 2, tipRow - 2, innerPetal.withAlpha (0.90f));
-            setPixel (tipCol + 2, tipRow - 2, innerPetal.withAlpha (0.90f));
-            setPixel (tipCol - 2, tipRow + 2, innerPetal.withAlpha (0.90f));
-            setPixel (tipCol + 2, tipRow + 2, innerPetal.withAlpha (0.90f));
-            setPixel (tipCol - 3, tipRow - 3, outerPetal.withAlpha (0.85f));
-            setPixel (tipCol + 3, tipRow - 3, outerPetal.withAlpha (0.85f));
-            setPixel (tipCol - 3, tipRow + 3, outerPetal.withAlpha (0.85f));
-            setPixel (tipCol + 3, tipRow + 3, outerPetal.withAlpha (0.85f));
+            setScenePx (tipCol - 1, tipRow - 2, outerPetal);
+            setScenePx (tipCol + 1, tipRow - 2, outerPetal);
+            setScenePx (tipCol - 1, tipRow + 2, outerPetal);
+            setScenePx (tipCol + 1, tipRow + 2, outerPetal);
+            setScenePx (tipCol - 2, tipRow - 1, outerPetal);
+            setScenePx (tipCol - 2, tipRow + 1, outerPetal);
+            setScenePx (tipCol + 2, tipRow - 1, outerPetal);
+            setScenePx (tipCol + 2, tipRow + 1, outerPetal);
+            setScenePx (tipCol - 2, tipRow - 2, innerPetal);
+            setScenePx (tipCol + 2, tipRow - 2, innerPetal);
+            setScenePx (tipCol - 2, tipRow + 2, innerPetal);
+            setScenePx (tipCol + 2, tipRow + 2, innerPetal);
+            setScenePx (tipCol - 3, tipRow - 3, outerPetal);
+            setScenePx (tipCol + 3, tipRow - 3, outerPetal);
+            setScenePx (tipCol - 3, tipRow + 3, outerPetal);
+            setScenePx (tipCol + 3, tipRow + 3, outerPetal);
 
-            // Center pollen core
-            setPixel (tipCol, tipRow, vbloom::kScreenWell);
-            setPixel (tipCol - 1, tipRow - 1, vbloom::kSunlitGold);
-            setPixel (tipCol + 1, tipRow + 1, vbloom::kSunlitGold);
+            setScenePx (tipCol,     tipRow,     kSoilDark);
+            setScenePx (tipCol - 1, tipRow - 1, vbloom::kSunlitGold);
+            setScenePx (tipCol + 1, tipRow + 1, vbloom::kSunlitGold);
         }
         else if (fl.style == 1)
         {
-            // 7x7 Parchment Wildflower / Cupped Blossom (#DCD7BA petals, #E6C384 warm core)
             for (int dy = -3; dy <= 3; ++dy)
                 for (int dx = -3; dx <= 3; ++dx)
                     if (dx * dx + dy * dy <= 10)
-                        setPixel (tipCol + dx, tipRow + dy, vbloom::kScreenWell.withAlpha (0.82f));
+                        setScenePx (tipCol + dx, tipRow + dy, kTapeOutline.withAlpha (0.75f));
 
-            // Calyx base
-            setPixel (tipCol - 1, tipRow + 2, vbloom::kSpringGreen);
-            setPixel (tipCol,     tipRow + 2, vbloom::kSpringGreen);
-            setPixel (tipCol + 1, tipRow + 2, vbloom::kSpringGreen);
+            setScenePx (tipCol - 1, tipRow + 2, kGrassMid);
+            setScenePx (tipCol,     tipRow + 2, kGrassHi);
+            setScenePx (tipCol + 1, tipRow + 2, kGrassMid);
 
-            // Cupped petals
             for (int dx = -2; dx <= 2; ++dx)
-                setPixel (tipCol + dx, tipRow + 1, vbloom::kScreenText);
+                setScenePx (tipCol + dx, tipRow + 1, vbloom::kBevelLight);
             for (int dx = -2; dx <= 2; ++dx)
-                setPixel (tipCol + dx, tipRow, (std::abs (dx) <= 1) ? vbloom::kSunlitGold : vbloom::kScreenText);
-            setPixel (tipCol - 2, tipRow - 1, vbloom::kScreenText);
-            setPixel (tipCol,     tipRow - 1, vbloom::kSunlitGold);
-            setPixel (tipCol + 2, tipRow - 1, vbloom::kScreenText);
-            setPixel (tipCol - 2, tipRow - 2, vbloom::kScreenText.withAlpha (0.90f));
-            setPixel (tipCol,     tipRow - 2, vbloom::kScreenText);
-            setPixel (tipCol + 2, tipRow - 2, vbloom::kScreenText.withAlpha (0.90f));
+                setScenePx (tipCol + dx, tipRow, (std::abs (dx) <= 1) ? vbloom::kSunlitGold : vbloom::kBevelLight);
+            setScenePx (tipCol - 2, tipRow - 1, vbloom::kBevelLight);
+            setScenePx (tipCol,     tipRow - 1, vbloom::kSunlitGold);
+            setScenePx (tipCol + 2, tipRow - 1, vbloom::kBevelLight);
+            setScenePx (tipCol - 2, tipRow - 2, vbloom::kBevelLight);
+            setScenePx (tipCol,     tipRow - 2, vbloom::kBevelLight);
+            setScenePx (tipCol + 2, tipRow - 2, vbloom::kBevelLight);
         }
         else
         {
-            // 5x5 Companion Bud (#E6C384 & #DCD7BA)
             for (int dy = -2; dy <= 2; ++dy)
                 for (int dx = -2; dx <= 2; ++dx)
                     if (dx * dx + dy * dy <= 5)
-                        setPixel (tipCol + dx, tipRow + dy, vbloom::kScreenWell.withAlpha (0.80f));
+                        setScenePx (tipCol + dx, tipRow + dy, kTapeOutline.withAlpha (0.72f));
 
-            setPixel (tipCol - 1, tipRow + 1, vbloom::kSpringGreen);
-            setPixel (tipCol,     tipRow + 1, vbloom::kSpringGreen);
-            setPixel (tipCol + 1, tipRow + 1, vbloom::kSpringGreen);
-            setPixel (tipCol - 1, tipRow,     vbloom::kSunlitGold);
-            setPixel (tipCol,     tipRow,     vbloom::kScreenText);
-            setPixel (tipCol + 1, tipRow,     vbloom::kSunlitGold);
-            setPixel (tipCol - 1, tipRow - 1, vbloom::kSunlitGold.withAlpha (0.90f));
-            setPixel (tipCol,     tipRow - 2, vbloom::kScreenText);
-            setPixel (tipCol + 1, tipRow - 1, vbloom::kSunlitGold.withAlpha (0.90f));
+            setScenePx (tipCol - 1, tipRow + 1, kGrassMid);
+            setScenePx (tipCol,     tipRow + 1, kGrassHi);
+            setScenePx (tipCol + 1, tipRow + 1, kGrassMid);
+            setScenePx (tipCol - 1, tipRow,     vbloom::kSunlitGold);
+            setScenePx (tipCol,     tipRow,     vbloom::kBevelLight);
+            setScenePx (tipCol + 1, tipRow,     vbloom::kSunlitGold);
+            setScenePx (tipCol - 1, tipRow - 1, vbloom::kSunlitGold);
+            setScenePx (tipCol,     tipRow - 2, vbloom::kBevelLight);
+            setScenePx (tipCol + 1, tipRow - 1, vbloom::kSunlitGold);
         }
     }
+
+    // Crisp GBA divider frame between the daytime diorama and the dark JRPG telemetry HUD
+    g.setColour (vbloom::kBorderDark);
+    g.fillRect (gx0 + dividerCol * kPitch, area.getY() + 2, kPitch, area.getHeight() - 4);
+    g.setColour (vbloom::kBevelLight.withAlpha (0.45f));
+    g.fillRect (gx0 + (dividerCol - 1) * kPitch + 2, area.getY() + 2, 1, area.getHeight() - 4);
 
     // --- 2. Right Telemetry Column ---
     const int telX   = gx0 + (dividerCol + 4) * kPitch;

@@ -373,6 +373,7 @@ private:
     float reelAngle = 0.0f;
     float freezeShimmerPhase = 0.0f;
     float flowerSwayState = 0.0f;
+    float skyCloudOffset = 0.0f;
     std::array<float, sagcloud::ScopeTelemetry::kNumGrains> grainPos {};
     std::array<float, sagcloud::ScopeTelemetry::kNumGrains> grainAmp {};
 
