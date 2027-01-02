@@ -9,7 +9,7 @@ if(APPLE)
     endif()
 endif()
 
-project(SagCloud VERSION 1.0.0 LANGUAGES C CXX)
+project(VoltageBloom VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,39 +28,39 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
-set(SAGCLOUD_FORMATS VST3 Standalone)
+set(VOLTAGEBLOOM_FORMATS VST3 Standalone)
 if(APPLE)
-    list(APPEND SAGCLOUD_FORMATS AU)
+    list(APPEND VOLTAGEBLOOM_FORMATS AU)
 endif()
 
 if(BUILD_VST2)
     if(VST2_SDK_PATH AND EXISTS "${VST2_SDK_PATH}")
         juce_set_vst2_sdk_path("${VST2_SDK_PATH}")
-        list(APPEND SAGCLOUD_FORMATS VST)
-        message(STATUS "SAG // CLOUD: Legacy VST2 format enabled (${VST2_SDK_PATH})")
+        list(APPEND VOLTAGEBLOOM_FORMATS VST)
+        message(STATUS "VOLTAGE BLOOM: Legacy VST2 format enabled (${VST2_SDK_PATH})")
     else()
-        message(WARNING "SAG // CLOUD: BUILD_VST2=ON was requested, but VST2_SDK_PATH is unset or missing. Building without VST2.")
+        message(WARNING "VOLTAGE BLOOM: BUILD_VST2=ON was requested, but VST2_SDK_PATH is unset or missing. Building without VST2.")
     endif()
 endif()
 
-juce_add_plugin(SagCloud
-    COMPANY_NAME "SagCloudLab"
-    BUNDLE_ID "com.sagcloudlab.sagcloud"
+juce_add_plugin(VoltageBloom
+    COMPANY_NAME "VoltageBloomLab"
+    BUNDLE_ID "com.voltagebloomlab.voltagebloom"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
-    PLUGIN_MANUFACTURER_CODE Sglb
-    PLUGIN_CODE Sgcl
-    FORMATS ${SAGCLOUD_FORMATS}
-    PRODUCT_NAME "SagCloud"
+    PLUGIN_MANUFACTURER_CODE Vblb
+    PLUGIN_CODE Vblm
+    FORMATS ${VOLTAGEBLOOM_FORMATS}
+    PRODUCT_NAME "Voltage Bloom"
     VST3_CATEGORIES Fx Distortion Reverb
     AU_MAIN_TYPE kAudioUnitType_Effect
 )
 
-target_sources(SagCloud
+target_sources(VoltageBloom
     PRIVATE
         Source/PluginProcessor.h
         Source/PluginProcessor.cpp
@@ -76,19 +76,19 @@ target_sources(SagCloud
         Source/DSP/PrintThroughPreEcho.h
 )
 
-target_include_directories(SagCloud
+target_include_directories(VoltageBloom
     PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/Source
 )
 
-target_compile_definitions(SagCloud
+target_compile_definitions(VoltageBloom
     PUBLIC
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
         JUCE_VST3_CAN_REPLACE_VST2=0
 )
 
-target_link_libraries(SagCloud
+target_link_libraries(VoltageBloom
     PRIVATE
         juce::juce_audio_utils
         juce::juce_dsp

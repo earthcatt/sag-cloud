@@ -4,7 +4,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace sagcloud
+namespace voltagebloom
 {
 
 struct ScopeTelemetry
@@ -68,4 +68,4 @@ private:
     std::atomic<uint32_t> writeIndex { 0 };
 };
 
-} // namespace sagcloud
+} // namespace voltagebloom

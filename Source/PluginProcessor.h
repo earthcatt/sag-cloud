@@ -14,7 +14,7 @@
 
 #include <array>
 
-struct SagCloudPreset
+struct VoltageBloomPreset
 {
     const char* category;
     const char* name;
@@ -82,13 +82,13 @@ struct SagCloudPreset
     float fbMix;
 };
 
-class SagCloudAudioProcessor final : public juce::AudioProcessor
+class VoltageBloomAudioProcessor final : public juce::AudioProcessor
 {
 public:
     static constexpr int kNumPresets = 16;
 
-    SagCloudAudioProcessor();
-    ~SagCloudAudioProcessor() override = default;
+    VoltageBloomAudioProcessor();
+    ~VoltageBloomAudioProcessor() override = default;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
@@ -119,15 +119,15 @@ public:
 
     juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts; }
     juce::UndoManager& getUndoManager() noexcept { return undoManager; }
-    const sagcloud::LockFreeScopeBuffer& getScopeBuffer() const noexcept { return scopeBuffer; }
-    const sagcloud::ScopeTelemetry& getTelemetry() const noexcept { return telemetry; }
+    const voltagebloom::LockFreeScopeBuffer& getScopeBuffer() const noexcept { return scopeBuffer; }
+    const voltagebloom::ScopeTelemetry& getTelemetry() const noexcept { return telemetry; }
 
     void setLockMix (bool shouldLock) noexcept { lockMix.store (shouldLock, std::memory_order_relaxed); }
     void setLockOut (bool shouldLock) noexcept { lockOut.store (shouldLock, std::memory_order_relaxed); }
     bool isMixLocked() const noexcept { return lockMix.load (std::memory_order_relaxed); }
     bool isOutLocked() const noexcept { return lockOut.load (std::memory_order_relaxed); }
 
-    static const std::array<SagCloudPreset, kNumPresets>& getFactoryPresets() noexcept;
+    static const std::array<VoltageBloomPreset, kNumPresets>& getFactoryPresets() noexcept;
     void applyPreset (int index);
 
 private:
@@ -240,22 +240,22 @@ private:
     juce::SmoothedValue<float> mixSmooth, feedbackSmooth, outputGainSmooth;
 
     // DSP Signal Chain
-    sagcloud::PrintThroughPreEcho printThrough;
-    sagcloud::SagEngine sagEngine;
-    sagcloud::VarispeedBuffer varispeedBuffer;
-    sagcloud::FeedbackDelay feedbackDelay;
-    sagcloud::CloudGranular cloudGranular;
-    sagcloud::DriftModulator driftModulator;
-    sagcloud::MurkProcessor murkProcessor;
+    voltagebloom::PrintThroughPreEcho printThrough;
+    voltagebloom::SagEngine sagEngine;
+    voltagebloom::VarispeedBuffer varispeedBuffer;
+    voltagebloom::FeedbackDelay feedbackDelay;
+    voltagebloom::CloudGranular cloudGranular;
+    voltagebloom::DriftModulator driftModulator;
+    voltagebloom::MurkProcessor murkProcessor;
 
     // Lock-free UI communication & preset lock state
-    sagcloud::LockFreeScopeBuffer scopeBuffer;
-    sagcloud::ScopeTelemetry telemetry;
+    voltagebloom::LockFreeScopeBuffer scopeBuffer;
+    voltagebloom::ScopeTelemetry telemetry;
     std::atomic<bool> lockMix { false };
     std::atomic<bool> lockOut { false };
     int reportedLatencySamples = 0;
 
     int currentPresetIndex = 1; // Default to Dying 4-Track
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SagCloudAudioProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoltageBloomAudioProcessor)
 };

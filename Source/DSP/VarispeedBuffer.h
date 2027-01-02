@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 
-namespace sagcloud
+namespace voltagebloom
 {
 
 // Varispeed / Half-Time Buffer + Reel Inertia Brake + Automation-Driven Vinyl Scratch:
@@ -288,4 +288,4 @@ private:
     bool  scratchEngagedFlag = false;
 };
 
-} // namespace sagcloud
+} // namespace voltagebloom

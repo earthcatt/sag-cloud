@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 
-namespace sagcloud
+namespace voltagebloom
 {
 
 // Dedicated Feedback Loop Delay + Midrange Haze Shaping Filters:
@@ -130,4 +130,4 @@ private:
     float lp1L = 0.0f, lp2L = 0.0f, lp1R = 0.0f, lp2R = 0.0f;
 };
 
-} // namespace sagcloud
+} // namespace voltagebloom

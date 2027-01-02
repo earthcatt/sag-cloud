@@ -4,7 +4,7 @@
 #include <cmath>
 #include <vector>
 
-namespace sagcloud
+namespace voltagebloom
 {
 
 // Shared "Sag" Engine with 3 Power Supply Modes + Coupled Power-Rail Starvation (LR4 Crossover):
@@ -293,4 +293,4 @@ private:
     float currentSagDisplay = 0.0f, currentRailStarve = 0.0f;
 };
 
-} // namespace sagcloud
+} // namespace voltagebloom

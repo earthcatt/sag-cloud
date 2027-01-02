@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace sagcloud
+namespace voltagebloom
 {
 
 // Cloud (MIDI-Locked Sympathetic Cloud + Thiran Allpass Comb Resonator + Reverse + Vintage 10-bit):
@@ -444,4 +444,4 @@ private:
     uint32_t rngState = 0x5A9C10D3u;
 };
 
-} // namespace sagcloud
+} // namespace voltagebloom

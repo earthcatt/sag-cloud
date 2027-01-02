@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace sagcloud
+namespace voltagebloom
 {
 
 // Drift (Slow Random Pitch Wobble + Stereo Phase Drift + Dimension-D / Juno BBD Chorus):
@@ -232,4 +232,4 @@ private:
     float pitchRatioL = 1.0f, pitchRatioR = 1.0f;
 };
 
-} // namespace sagcloud
+} // namespace voltagebloom

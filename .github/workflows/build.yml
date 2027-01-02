@@ -1,4 +1,4 @@
-name: Build SAG // CLOUD
+name: Build VOLTAGE BLOOM
 
 on:
   push:
@@ -29,25 +29,25 @@ jobs:
       - name: Validate Audio Unit (auval)
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          rm -rf ~/Library/Audio/Plug-Ins/Components/SagCloud.component
-          cp -R build/SagCloud_artefacts/Release/AU/SagCloud.component ~/Library/Audio/Plug-Ins/Components/
+          rm -rf ~/Library/Audio/Plug-Ins/Components/"Voltage Bloom.component"
+          cp -R "build/VoltageBloom_artefacts/Release/AU/Voltage Bloom.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
-          auval -v aufx Sgcl Sglb
+          auval -v aufx Vblm Vblb
 
       - name: Stage macOS artifacts
         run: |
           mkdir -p dist/macOS
-          cp -R build/SagCloud_artefacts/Release/VST3/SagCloud.vst3 dist/macOS/
-          cp -R build/SagCloud_artefacts/Release/AU/SagCloud.component dist/macOS/
-          cp -R build/SagCloud_artefacts/Release/Standalone/SagCloud.app dist/macOS/
+          cp -R "build/VoltageBloom_artefacts/Release/VST3/Voltage Bloom.vst3" dist/macOS/
+          cp -R "build/VoltageBloom_artefacts/Release/AU/Voltage Bloom.component" dist/macOS/
+          cp -R "build/VoltageBloom_artefacts/Release/Standalone/Voltage Bloom.app" dist/macOS/
           cd dist/macOS
-          zip -r ../SagCloud-macOS-Universal.zip SagCloud.vst3 SagCloud.component SagCloud.app
+          zip -r ../VoltageBloom-macOS-Universal.zip "Voltage Bloom.vst3" "Voltage Bloom.component" "Voltage Bloom.app"
 
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SagCloud-macOS-Universal
-          path: dist/SagCloud-macOS-Universal.zip
+          name: VoltageBloom-macOS-Universal
+          path: dist/VoltageBloom-macOS-Universal.zip
 
   build-windows:
     name: Windows (x64)
@@ -67,15 +67,15 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist\Windows | Out-Null
-          Copy-Item -Recurse -Force build\SagCloud_artefacts\Release\VST3\SagCloud.vst3 dist\Windows\
-          Copy-Item -Force build\SagCloud_artefacts\Release\Standalone\SagCloud.exe dist\Windows\
-          Compress-Archive -Path dist\Windows\* -DestinationPath dist\SagCloud-Windows-x64.zip -Force
+          Copy-Item -Recurse -Force "build\VoltageBloom_artefacts\Release\VST3\Voltage Bloom.vst3" dist\Windows\
+          Copy-Item -Force "build\VoltageBloom_artefacts\Release\Standalone\Voltage Bloom.exe" dist\Windows\
+          Compress-Archive -Path dist\Windows\* -DestinationPath dist\VoltageBloom-Windows-x64.zip -Force
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SagCloud-Windows-x64
-          path: dist/SagCloud-Windows-x64.zip
+          name: VoltageBloom-Windows-x64
+          path: dist/VoltageBloom-Windows-x64.zip
 
   release:
     name: Create GitHub Release
@@ -94,5 +94,5 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            release-artifacts/SagCloud-macOS-Universal/SagCloud-macOS-Universal.zip
-            release-artifacts/SagCloud-Windows-x64/SagCloud-Windows-x64.zip
+            release-artifacts/VoltageBloom-macOS-Universal/VoltageBloom-macOS-Universal.zip
+            release-artifacts/VoltageBloom-Windows-x64/VoltageBloom-Windows-x64.zip

@@ -92,9 +92,9 @@ constexpr const char* kParamPreEchoBleed  = "preEchoBleed";
 constexpr const char* kParamPreEchoTime   = "preEchoTime";
 } // namespace
 
-const std::array<SagCloudPreset, SagCloudAudioProcessor::kNumPresets>& SagCloudAudioProcessor::getFactoryPresets() noexcept
+const std::array<VoltageBloomPreset, VoltageBloomAudioProcessor::kNumPresets>& VoltageBloomAudioProcessor::getFactoryPresets() noexcept
 {
-    static const std::array<SagCloudPreset, kNumPresets> presets = {{
+    static const std::array<VoltageBloomPreset, kNumPresets> presets = {{
         // Category            Name                SAG    CLD    DRF    MRK    MIX    FBK    OUT   HALF | IN    ATK   REL   PTC   CHK   SMX | SIZ   DN IN SPRD  FRZ   SCT   SMR   SKP   CMX | WRT   WDP   FRT   FDP   PHS   DMX | CUT      Q     DRV   GRT   LRO   MMX | HR HWIN  HREV  GLD   HMX   SP SRAT  SDEP  SCRM | FBDL  FBHP  FBLP   FBMX
         // --- Tape & Keys ---
         { "Tape & Keys",      "Init",             0.00f, 0.00f, 0.00f, 0.00f, 1.00f, 0.00f, 0.0f, false, 0.0f, 12.f, 240.f, 65.f, 0.50f, 1.0f, 260.f, 6, 3, 0.65f, false, 0.25f, 0.85f, 0.00f, 1.0f, 0.34f, 0.75f, 3.15f, 0.30f,  45.f, 1.0f, 12000.f, 0.75f, 0.30f, 0.15f, 0.50f, 1.0f, 0, 380.f, false, 180.f, 1.0f, 0, 1.5f, 110.f, 1.0f,  180.f, 140.f, 4500.f, 1.0f },
@@ -121,7 +121,7 @@ const std::array<SagCloudPreset, SagCloudAudioProcessor::kNumPresets>& SagCloudA
     return presets;
 }
 
-SagCloudAudioProcessor::SagCloudAudioProcessor()
+VoltageBloomAudioProcessor::VoltageBloomAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
@@ -208,7 +208,7 @@ SagCloudAudioProcessor::SagCloudAudioProcessor()
     applyPreset (1); // Start on Dying 4-Track
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::createParameterLayout()
+juce::AudioProcessorValueTreeState::ParameterLayout VoltageBloomAudioProcessor::createParameterLayout()
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
@@ -414,7 +414,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout SagCloudAudioProcessor::crea
     return { params.begin(), params.end() };
 }
 
-inline float SagCloudAudioProcessor::softLimitOutput (float x, bool& engaged) noexcept
+inline float VoltageBloomAudioProcessor::softLimitOutput (float x, bool& engaged) noexcept
 {
     constexpr float kCeiling   = 0.944060876f; // -0.5 dBFS
     constexpr float kThreshold = 0.78f;
@@ -430,7 +430,7 @@ inline float SagCloudAudioProcessor::softLimitOutput (float x, bool& engaged) no
     return std::clamp (std::copysign (limited, x), -kCeiling, kCeiling);
 }
 
-void SagCloudAudioProcessor::prepareToPlay (double sampleRate, int /*samplesPerBlock*/)
+void VoltageBloomAudioProcessor::prepareToPlay (double sampleRate, int /*samplesPerBlock*/)
 {
     const double sr = std::max (8000.0, sampleRate);
 
@@ -507,11 +507,11 @@ void SagCloudAudioProcessor::prepareToPlay (double sampleRate, int /*samplesPerB
     setLatencySamples (reportedLatencySamples);
 }
 
-void SagCloudAudioProcessor::releaseResources()
+void VoltageBloomAudioProcessor::releaseResources()
 {
 }
 
-bool SagCloudAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool VoltageBloomAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
     const auto outSet = layouts.getMainOutputChannelSet();
     const auto inSet = layouts.getMainInputChannelSet();
@@ -525,7 +525,7 @@ bool SagCloudAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
     return true;
 }
 
-void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+void VoltageBloomAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
 
@@ -793,19 +793,19 @@ void SagCloudAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     telemetry.scratchVelocity.store (varispeedBuffer.getScratchVelocity(), std::memory_order_relaxed);
     telemetry.limiterEngaged.store (blockLimited, std::memory_order_relaxed);
 
-    for (int g = 0; g < sagcloud::ScopeTelemetry::kNumGrains; ++g)
+    for (int g = 0; g < voltagebloom::ScopeTelemetry::kNumGrains; ++g)
     {
         telemetry.grainPos[static_cast<size_t> (g)].store (cloudGranular.getGrainVisualX (g), std::memory_order_relaxed);
         telemetry.grainAmp[static_cast<size_t> (g)].store (cloudGranular.getGrainVisualAmp (g), std::memory_order_relaxed);
     }
 }
 
-void SagCloudAudioProcessor::setCurrentProgram (int index)
+void VoltageBloomAudioProcessor::setCurrentProgram (int index)
 {
     applyPreset (index);
 }
 
-const juce::String SagCloudAudioProcessor::getProgramName (int index)
+const juce::String VoltageBloomAudioProcessor::getProgramName (int index)
 {
     const auto& presets = getFactoryPresets();
     if (index >= 0 && index < kNumPresets)
@@ -813,7 +813,7 @@ const juce::String SagCloudAudioProcessor::getProgramName (int index)
     return {};
 }
 
-void SagCloudAudioProcessor::applyPreset (int index)
+void VoltageBloomAudioProcessor::applyPreset (int index)
 {
     const auto& presets = getFactoryPresets();
     if (index < 0 || index >= kNumPresets)
@@ -889,7 +889,7 @@ void SagCloudAudioProcessor::applyPreset (int index)
     setParam (kParamFbMix,   p.fbMix);
 }
 
-bool SagCloudAudioProcessor::savePresetToFile (const juce::File& file)
+bool VoltageBloomAudioProcessor::savePresetToFile (const juce::File& file)
 {
     auto state = apvts.copyState();
     state.setProperty ("presetIndex", currentPresetIndex, nullptr);
@@ -898,7 +898,7 @@ bool SagCloudAudioProcessor::savePresetToFile (const juce::File& file)
     return false;
 }
 
-bool SagCloudAudioProcessor::loadPresetFromFile (const juce::File& file)
+bool VoltageBloomAudioProcessor::loadPresetFromFile (const juce::File& file)
 {
     if (auto xml = juce::XmlDocument::parse (file))
     {
@@ -913,7 +913,7 @@ bool SagCloudAudioProcessor::loadPresetFromFile (const juce::File& file)
     return false;
 }
 
-void SagCloudAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
+void VoltageBloomAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("presetIndex", currentPresetIndex, nullptr);
@@ -921,7 +921,7 @@ void SagCloudAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
         copyXmlToBinary (*xml, destData);
 }
 
-void SagCloudAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
+void VoltageBloomAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
     {
@@ -934,12 +934,12 @@ void SagCloudAudioProcessor::setStateInformation (const void* data, int sizeInBy
     }
 }
 
-juce::AudioProcessorEditor* SagCloudAudioProcessor::createEditor()
+juce::AudioProcessorEditor* VoltageBloomAudioProcessor::createEditor()
 {
-    return new SagCloudAudioProcessorEditor (*this);
+    return new VoltageBloomAudioProcessorEditor (*this);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new SagCloudAudioProcessor();
+    return new VoltageBloomAudioProcessor();
 }

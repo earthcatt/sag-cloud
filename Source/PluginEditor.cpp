@@ -471,7 +471,7 @@ void SunlitParchmentLookAndFeel::drawPopupMenuItem (juce::Graphics& g,
 //==============================================================================
 // VoltageBloomContent
 //==============================================================================
-VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::function<void()> onSizeChanged)
+VoltageBloomContent::VoltageBloomContent (VoltageBloomAudioProcessor& p, std::function<void()> onSizeChanged)
     : audioProcessor (p),
       sizeChangedCallback (std::move (onSizeChanged))
 {
@@ -560,9 +560,9 @@ VoltageBloomContent::VoltageBloomContent (SagCloudAudioProcessor& p, std::functi
     addAndMakeVisible (infoToggleBtn);
     registerInspector (&zoomBtn, { "PIXEL ZOOM", "DISPLAY", "Steps the integer pixel scale cleanly across 100%, 125%, and 150% with zero blur.", "Keeps the 2px virtual pixel grid razor-sharp on Retina/HiDPI displays.", 7 });
 
-    const auto& presets = SagCloudAudioProcessor::getFactoryPresets();
+    const auto& presets = VoltageBloomAudioProcessor::getFactoryPresets();
     juce::String lastCategory;
-    for (int i = 0; i < SagCloudAudioProcessor::kNumPresets; ++i)
+    for (int i = 0; i < VoltageBloomAudioProcessor::kNumPresets; ++i)
     {
         const juce::String cat (presets[static_cast<size_t> (i)].category);
         if (cat != lastCategory)
@@ -1212,8 +1212,8 @@ void VoltageBloomContent::cyclePreset (int delta)
 {
     int idx = audioProcessor.getCurrentProgram() + delta;
     if (idx < 0)
-        idx = SagCloudAudioProcessor::kNumPresets - 1;
-    else if (idx >= SagCloudAudioProcessor::kNumPresets)
+        idx = VoltageBloomAudioProcessor::kNumPresets - 1;
+    else if (idx >= VoltageBloomAudioProcessor::kNumPresets)
         idx = 0;
 
     audioProcessor.applyPreset (idx);
@@ -1414,7 +1414,7 @@ void VoltageBloomContent::timerCallback()
             skyCloudOffset -= 280.0f;
     }
 
-    for (size_t i = 0; i < sagcloud::ScopeTelemetry::kNumGrains; ++i)
+    for (size_t i = 0; i < voltagebloom::ScopeTelemetry::kNumGrains; ++i)
     {
         grainPos[i] = tel.grainPos[i].load (std::memory_order_relaxed);
         grainAmp[i] = tel.grainAmp[i].load (std::memory_order_relaxed);
@@ -2387,9 +2387,9 @@ void VoltageBloomContent::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-// SagCloudAudioProcessorEditor (Stepped Integer Zoom Wrapper)
+// VoltageBloomAudioProcessorEditor (Stepped Integer Zoom Wrapper)
 //==============================================================================
-SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcessor& p)
+VoltageBloomAudioProcessorEditor::VoltageBloomAudioProcessorEditor (VoltageBloomAudioProcessor& p)
     : AudioProcessorEditor (&p),
       content (p, [this] { applyZoomAndSize(); })
 {
@@ -2398,7 +2398,7 @@ SagCloudAudioProcessorEditor::SagCloudAudioProcessorEditor (SagCloudAudioProcess
     applyZoomAndSize();
 }
 
-void SagCloudAudioProcessorEditor::applyZoomAndSize()
+void VoltageBloomAudioProcessorEditor::applyZoomAndSize()
 {
     const float z = content.getZoomFactor();
     const int lw = content.getLogicalWidth();
@@ -2410,7 +2410,7 @@ void SagCloudAudioProcessorEditor::applyZoomAndSize()
              juce::roundToInt (static_cast<float> (lh) * z));
 }
 
-void SagCloudAudioProcessorEditor::resized()
+void VoltageBloomAudioProcessorEditor::resized()
 {
     content.setBounds (0, 0, content.getLogicalWidth(), content.getLogicalHeight());
 }

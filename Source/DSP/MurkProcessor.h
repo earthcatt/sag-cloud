@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdint>
 
-namespace sagcloud
+namespace voltagebloom
 {
 
 // Murk (Dark Low-Pass Filter + Tape Bias Pre/De-Emphasis Saturation + Dynamic Tape Wear):
@@ -203,4 +203,4 @@ private:
     int wearCountdown = 0;
 };
 
-} // namespace sagcloud
+} // namespace voltagebloom

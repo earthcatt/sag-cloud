@@ -160,7 +160,7 @@ class VoltageBloomContent final : public juce::Component,
                                   private juce::Timer
 {
 public:
-    VoltageBloomContent (SagCloudAudioProcessor& p, std::function<void()> onSizeChanged);
+    VoltageBloomContent (VoltageBloomAudioProcessor& p, std::function<void()> onSizeChanged);
     ~VoltageBloomContent() override;
 
     void paint (juce::Graphics&) override;
@@ -209,7 +209,7 @@ private:
     void drawDrawerBay (juce::Graphics& g) const;
     void drawInspectorPanel (juce::Graphics& g) const;
 
-    SagCloudAudioProcessor& audioProcessor;
+    VoltageBloomAudioProcessor& audioProcessor;
     std::function<void()> sizeChangedCallback;
     SunlitParchmentLookAndFeel sunlitLnf;
 
@@ -384,8 +384,8 @@ private:
     float freezeShimmerPhase = 0.0f;
     float flowerSwayState = 0.0f;
     float skyCloudOffset = 0.0f;
-    std::array<float, sagcloud::ScopeTelemetry::kNumGrains> grainPos {};
-    std::array<float, sagcloud::ScopeTelemetry::kNumGrains> grainAmp {};
+    std::array<float, voltagebloom::ScopeTelemetry::kNumGrains> grainPos {};
+    std::array<float, voltagebloom::ScopeTelemetry::kNumGrains> grainAmp {};
 
     // Inspector map & label->control value mapping
     std::map<juce::Component*, InspectorEntry> inspectorMap;
@@ -395,11 +395,11 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoltageBloomContent)
 };
 
-class SagCloudAudioProcessorEditor final : public juce::AudioProcessorEditor
+class VoltageBloomAudioProcessorEditor final : public juce::AudioProcessorEditor
 {
 public:
-    explicit SagCloudAudioProcessorEditor (SagCloudAudioProcessor&);
-    ~SagCloudAudioProcessorEditor() override = default;
+    explicit VoltageBloomAudioProcessorEditor (VoltageBloomAudioProcessor&);
+    ~VoltageBloomAudioProcessorEditor() override = default;
 
     void resized() override;
     bool keyPressed (const juce::KeyPress& key) override { return content.keyPressed (key); }
@@ -408,5 +408,5 @@ private:
     void applyZoomAndSize();
     VoltageBloomContent content;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SagCloudAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VoltageBloomAudioProcessorEditor)
 };
